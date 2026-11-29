@@ -1,0 +1,285 @@
+import { describe, expect, it } from 'vitest';
+import { kindOfId, makeRules, parseKinds } from '@riichi/rules';
+import {
+  type Action, type GameState, type PlayerAction,
+  apply, autoAction, createGame, createRng, eventsFor, getView, legalActions, makeConfig, runDisconnected, seatsToAct,
+} from '../src/index.js';
+import { checkTileConservation, stackWall, totalPoints } from './helpers.js';
+
+const one = (s: string) => parseKinds(s)[0]!;
+const findTile = (s: GameState, seat: number, mpsz: string) => s.players[seat]!.hand.find((id) => kindOfId(id) === one(mpsz))!;
+
+// 자리 0(친)이 5s를 버리면 자리 1이 론(탕야오·핑후)할 수 있는 배치
+const RON_SETUP = {
+  hands: ['1119m19p19s1234z5s', '234567m234p67s88s', '2233m4466p2233s7z', '5577m3377p4477s7z'],
+  draws: '6z',
+};
+
+describe('국 시작', () => {
+  it('배패 13장 + 친 첫 쯔모 14장, 산패/왕패 장수', () => {
+    const { state, events } = createGame({ config: makeConfig(4), seed: 'abc' });
+    expect(state.players.map((p) => p.hand.length)).toEqual([14, 13, 13, 13]);
+    expect(state.wall.length).toBe(136 - 52 - 14 - 1);
+    expect(state.phase).toBe('turn');
+    expect(state.turn).toBe(0);
+    expect(events.map((e) => e.type)).toEqual(['roundStart', 'draw']);
+    checkTileConservation(state);
+  });
+
+  it('삼마: 108장, 2m~8m 없음', () => {
+    const { state } = createGame({ config: makeConfig(3), seed: 'abc' });
+    checkTileConservation(state);
+    const all = [...state.wall, ...state.players.flatMap((p) => p.hand)];
+    expect(all.some((id) => kindOfId(id) >= 1 && kindOfId(id) <= 7)).toBe(false);
+    expect(state.config.startingPoints).toBe(35000);
+  });
+
+  it('같은 시드면 같은 산패', () => {
+    const a = createGame({ config: makeConfig(4), seed: 'same' }).state;
+    const b = createGame({ config: makeConfig(4), seed: 'same' }).state;
+    const c = createGame({ config: makeConfig(4), seed: 'other' }).state;
+    expect(a.wall).toEqual(b.wall);
+    expect(a.wall).not.toEqual(c.wall);
+  });
+});
+
+describe('화료', () => {
+  it('천화: 친 첫 쯔모 화료 = 역만 16000 all', () => {
+    const wall = stackWall(4, { hands: ['123m456p789s1122z'], draws: '1z' });
+    const { state } = createGame({ config: makeConfig(4), seed: 'x', wall });
+    expect(legalActions(state, 0).some((a) => a.type === 'tsumo')).toBe(true);
+    const r = apply(state, { type: 'tsumo', seat: 0 });
+    expect(r.state.phase).toBe('roundEnd');
+    const res = r.state.lastResult!;
+    expect(res.wins[0]!.score.yaku.map((y) => y.id)).toContain('tenhou');
+    expect(res.deltas).toEqual([48000, -16000, -16000, -16000]);
+    expect(res.renchan).toBe(true);
+    expect(r.state.honba).toBe(1);
+  });
+
+  it('첫 쯔모 전 론은 인화(역만) → 친 들통으로 게임 종료', () => {
+    const { state } = createGame({ config: makeConfig(4), seed: 'x', wall: stackWall(4, RON_SETUP) });
+    const s1 = apply(state, { type: 'discard', seat: 0, tile: findTile(state, 0, '5s') }).state;
+    const s2 = apply(s1, { type: 'ron', seat: 1 }).state;
+    const res = s2.lastResult!;
+    expect(res.wins[0]!.score.yaku.map((y) => y.id)).toEqual(['renhou']);
+    expect(res.deltas).toEqual([-32000, 32000, 0, 0]);
+    expect(res.gameOver).toBe(true);
+    const end = apply(s2, { type: 'nextRound' }).state;
+    expect(end.phase).toBe('gameEnd');
+    expect(end.standings!.map((x) => x.seat)).toEqual([1, 2, 3, 0]);
+  });
+
+  it('론: 방총자가 지불, 다음 국은 친이 넘어감 (인화 끔)', () => {
+    const config = makeConfig(4, { rules: makeRules({ localYaku: { renhou: false } }) });
+    const { state } = createGame({ config, seed: 'x', wall: stackWall(4, RON_SETUP) });
+    const s1 = apply(state, { type: 'discard', seat: 0, tile: findTile(state, 0, '5s') }).state;
+    expect(s1.phase).toBe('call');
+    expect(seatsToAct(s1)).toEqual([1]);
+    expect(legalActions(s1, 1).map((a) => a.type)).toEqual(['ron', 'chi', 'pass']); // 67s 보유 → 치도 가능
+    const s2 = apply(s1, { type: 'ron', seat: 1 }).state;
+    const res = s2.lastResult!;
+    expect(res.wins[0]!.score.yaku.map((y) => y.id).sort()).toEqual(['pinfu', 'tanyao']);
+    expect(res.deltas).toEqual([-2000, 2000, 0, 0]);
+    const s3 = apply(s2, { type: 'nextRound' }).state;
+    expect(s3.dealer).toBe(1);
+    expect(s3.honba).toBe(0);
+    expect(s3.turn).toBe(1);
+  });
+
+  it('론을 놓치면 동순 후리텐 → 다음 쯔모는 그대로 진행', () => {
+    const { state } = createGame({ config: makeConfig(4), seed: 'x', wall: stackWall(4, RON_SETUP) });
+    const s1 = apply(state, { type: 'discard', seat: 0, tile: findTile(state, 0, '5s') }).state;
+    const s2 = apply(s1, { type: 'pass', seat: 1 }).state;
+    expect(s2.players[1]!.furitenTemp).toBe(true);
+    expect(s2.phase).toBe('turn');
+    expect(s2.turn).toBe(1);
+    expect(getView(s2, 1).self.furiten).toBe(true);
+  });
+});
+
+describe('리치', () => {
+  it('첫 타패 리치는 더블 리치, 통과하면 1000점 공탁 + 일발', () => {
+    const wall = stackWall(4, {
+      hands: ['234567m234p67s88s', '1119m19p19s1234z5s', '2233m4466p2233s7z', '5577m3377p4477s7z'],
+      draws: '6z',
+    });
+    const { state } = createGame({ config: makeConfig(4), seed: 'x', wall });
+    const riichi = legalActions(state, 0).find((a) => a.type === 'discard' && a.riichi && kindOfId(a.tile) === one('6z'));
+    expect(riichi).toBeDefined();
+    const s1 = apply(state, riichi!).state;
+    const p = s1.players[0]!;
+    expect(p.riichi).toBe('double');
+    expect(p.score).toBe(24000);
+    expect(p.ippatsu).toBe(true);
+    expect(s1.kyoutaku).toBe(1);
+    expect(totalPoints(s1)).toBe(100000);
+  });
+
+  it('리치 후에는 쯔모한 패만 버릴 수 있음', () => {
+    const wall = stackWall(4, {
+      hands: ['234567m234p67s88s', '1119m19p19s1234z5s', '2233m4466p2233s7z', '5577m3377p4477s7z'],
+      draws: '6z9p9s8p8m',
+    });
+    let s = createGame({ config: makeConfig(4), seed: 'x', wall }).state;
+    s = apply(s, legalActions(s, 0).find((a) => a.type === 'discard' && a.riichi && kindOfId(a.tile) === one('6z'))!).state;
+    // 나머지 3명은 쯔모기리
+    for (let i = 0; i < 3; i++) s = apply(s, autoAction(s, s.turn)!).state;
+    expect(s.turn).toBe(0);
+    const discards = legalActions(s, 0).filter((a) => a.type === 'discard');
+    expect(discards).toHaveLength(1);
+    expect((discards[0] as Extract<PlayerAction, { type: 'discard' }>).tile).toBe(s.players[0]!.drawn);
+  });
+});
+
+describe('접속 끊김 (공통 규칙 3)', () => {
+  it('끊긴 사람에게는 론·울기 선택지가 없음', () => {
+    let s = createGame({ config: makeConfig(4), seed: 'x', wall: stackWall(4, RON_SETUP) }).state;
+    s = apply(s, { type: 'setConnected', seat: 1, connected: false }).state;
+    s = apply(s, { type: 'discard', seat: 0, tile: findTile(s, 0, '5s') }).state;
+    expect(s.phase).toBe('turn');
+    expect(s.turn).toBe(1);
+  });
+
+  it('끊긴 사람 차례는 쯔모기리로 자동 진행, 화료하지 않음', () => {
+    // 자리 1은 텐파이, 쯔모로 8s가 들어와도 화료하지 않고 버려야 함
+    const wall = stackWall(4, { ...RON_SETUP, draws: '6z8s' });
+    let s = createGame({ config: makeConfig(4), seed: 'x', wall }).state;
+    s = apply(s, { type: 'setConnected', seat: 1, connected: false }).state;
+    s = apply(s, { type: 'discard', seat: 0, tile: findTile(s, 0, '1z') }).state;
+    expect(legalActions(s, 1).some((a) => a.type === 'tsumo')).toBe(true); // 접속 중이었다면 화료 가능
+    const r = runDisconnected(s);
+    const last = r.state.players[1]!.discards.at(-1)!;
+    expect(kindOfId(last.tile)).toBe(one('8s'));
+    expect(last.tsumogiri).toBe(true);
+    expect(r.state.phase).not.toBe('roundEnd');
+  });
+
+  it('전원 끊기면 유국을 거쳐 반장전이 끝까지 진행되고 점수 합은 보존', () => {
+    let s = createGame({ config: makeConfig(4), seed: 'all-dc' }).state;
+    for (let seat = 0; seat < 4; seat++) s = apply(s, { type: 'setConnected', seat, connected: false }).state;
+    let rounds = 0;
+    while (s.phase !== 'gameEnd') {
+      s = runDisconnected(s).state;
+      expect(s.phase).toBe('roundEnd');
+      expect(s.lastResult!.kind).not.toBe('win');
+      expect(s.lastResult!.deltas.reduce((a, b) => a + b, 0)).toBe(0);
+      s = apply(s, { type: 'nextRound' }).state;
+      rounds++;
+      expect(rounds).toBeLessThan(100);
+    }
+    expect(s.standings!.reduce((a, x) => a + x.score, 0)).toBe(100000);
+    expect(s.standings!.map((x) => x.rank)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('재접속하면 다시 직접 행동', () => {
+    let s = createGame({ config: makeConfig(4), seed: 'x', wall: stackWall(4, RON_SETUP) }).state;
+    s = apply(s, { type: 'setConnected', seat: 1, connected: false }).state;
+    s = apply(s, { type: 'setConnected', seat: 1, connected: true }).state;
+    s = apply(s, { type: 'discard', seat: 0, tile: findTile(s, 0, '5s') }).state;
+    expect(legalActions(s, 1).some((a) => a.type === 'ron')).toBe(true);
+  });
+});
+
+describe('시점 / 이벤트', () => {
+  it('다른 사람 손패와 쯔모패는 보이지 않음', () => {
+    const { state, events } = createGame({ config: makeConfig(4), seed: 'v' });
+    const v = getView(state, 1);
+    expect(v.self.hand).toHaveLength(13);
+    expect(v.players[0]).not.toHaveProperty('hand');
+    expect(v.players[0]!.handCount).toBe(14);
+    expect(v).not.toHaveProperty('wall');
+    expect(v.legal).toEqual([]);
+    const forOther = eventsFor(events, 1).find((e) => e.type === 'draw')!;
+    expect(forOther).not.toHaveProperty('tile');
+    const forSelf = eventsFor(events, 0).find((e) => e.type === 'draw')!;
+    expect(forSelf).toHaveProperty('tile');
+  });
+
+  it('역만 텐파이 연출은 본인에게만', () => {
+    // 친: 스안커 단기 텐파이로 만들기 (111m222p333s444s + 5z, 쯔모 6z 버림)
+    const wall = stackWall(4, { hands: ['111m222p333s444s5z'], draws: '6z' });
+    const { state } = createGame({ config: makeConfig(4), seed: 'y', wall });
+    const r = apply(state, { type: 'discard', seat: 0, tile: findTile(state, 0, '6z') });
+    const e = r.events.find((x) => x.type === 'yakumanTenpai');
+    expect(e).toEqual({ type: 'yakumanTenpai', seat: 0, status: 'confirmed' });
+    expect(eventsFor(r.events, 1).some((x) => x.type === 'yakumanTenpai')).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 무작위 대국: 가능한 행동 중 하나를 골라 끝까지 진행하며 불변식 검사
+// ---------------------------------------------------------------------------
+
+function pickAction(legal: PlayerAction[], rand: () => number): PlayerAction {
+  const win = legal.find((a) => a.type === 'tsumo' || a.type === 'ron');
+  if (win) return win;
+  const riichi = legal.filter((a) => a.type === 'discard' && a.riichi);
+  if (riichi.length && rand() < 0.5) return riichi[Math.floor(rand() * riichi.length)]!;
+  const calls = legal.filter((a) => ['chi', 'pon', 'daiminkan', 'ankan', 'kakan', 'nuki'].includes(a.type));
+  if (calls.length && rand() < 0.3) return calls[Math.floor(rand() * calls.length)]!;
+  const pass = legal.find((a) => a.type === 'pass');
+  if (pass) return pass;
+  const discards = legal.filter((a) => a.type === 'discard' && !a.riichi);
+  return discards[Math.floor(rand() * discards.length)] ?? legal[0]!;
+}
+
+function playRandomGame(players: 3 | 4, seed: string) {
+  const rand = createRng(`agent:${seed}`);
+  let s = createGame({ config: makeConfig(players), seed }).state;
+  const initial = totalPoints(s);
+  const kinds = new Set<string>();
+  let steps = 0;
+  while (s.phase !== 'gameEnd') {
+    if (++steps > 50000) throw new Error('대국이 끝나지 않음');
+    let action: Action;
+    if (s.phase === 'roundEnd') {
+      const res = s.lastResult!;
+      kinds.add(res.kind);
+      if (res.abortReason) kinds.add(`abort:${res.abortReason}`);
+      // 화료가 아니면 점수 이동 합은 0 (화료는 공탁 회수분만큼 양수)
+      if (res.kind !== 'win') expect(res.deltas.reduce((a, b) => a + b, 0)).toBe(0);
+      else expect(res.deltas.reduce((a, b) => a + b, 0) % 1000).toBe(0);
+      action = { type: 'nextRound' };
+    } else {
+      const seat = seatsToAct(s)[0]!;
+      action = pickAction(legalActions(s, seat), rand);
+    }
+    const r = apply(s, action);
+    for (const e of r.events) kinds.add(`event:${e.type}`);
+    s = r.state;
+    if (s.phase === 'turn' || s.phase === 'call') checkTileConservation(s);
+    expect(totalPoints(s)).toBe(initial);
+  }
+  return { s, kinds };
+}
+
+describe('무작위 대국', () => {
+  it('4인 반장전 여러 판: 패 보존·점수 보존·정상 종료', () => {
+    const kinds = new Set<string>();
+    for (let g = 0; g < 12; g++) {
+      const r = playRandomGame(4, `four-${g}`);
+      r.kinds.forEach((k) => kinds.add(k));
+      expect(r.s.standings).toHaveLength(4);
+    }
+    // 주요 흐름이 실제로 일어났는지
+    for (const k of ['win', 'exhaustive', 'event:call', 'event:kan', 'event:doraReveal', 'event:riichiEstablished']) {
+      expect(kinds, k).toContain(k);
+    }
+  }, 120000);
+
+  it('3인 반장전 여러 판', () => {
+    for (let g = 0; g < 12; g++) {
+      const r = playRandomGame(3, `three-${g}`);
+      expect(r.s.standings).toHaveLength(3);
+      expect(r.s.standings!.reduce((a, x) => a + x.score, 0)).toBe(105000);
+    }
+  }, 120000);
+
+  it('같은 시드 + 같은 행동이면 같은 결과 (결정적)', () => {
+    const a = playRandomGame(4, 'det').s;
+    const b = playRandomGame(4, 'det').s;
+    expect(a.standings).toEqual(b.standings);
+    expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+  }, 60000);
+});
