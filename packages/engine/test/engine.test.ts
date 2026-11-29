@@ -3,6 +3,7 @@ import { kindOfId, makeRules, parseKinds } from '@riichi/rules';
 import {
   type Action, type GameState, type PlayerAction,
   apply, autoAction, createGame, createRng, decoyDelayMs, eventsFor, getView, legalActions, makeConfig, runDisconnected, seatsToAct,
+  timeLimitMs,
 } from '../src/index.js';
 import { checkTileConservation, stackWall, totalPoints } from './helpers.js';
 
@@ -173,7 +174,65 @@ describe('선언 창 위장 지연', () => {
   });
 });
 
+describe('제한 시간', () => {
+  it('기본 20초, 시간 초과하면 쯔모기리 후 그 국 동안 5초', () => {
+    const { state } = createGame({ config: makeConfig(4), seed: 'x', wall: stackWall(4, RON_SETUP) });
+    expect([0, 1, 2, 3].map((seat) => timeLimitMs(state, seat))).toEqual([20000, 20000, 20000, 20000]);
+    const drawn = state.players[0]!.drawn;
+    const r = apply(state, { type: 'timeout', seat: 0 });
+    expect(r.events[0]).toEqual({ type: 'timeout', seat: 0 });
+    const last = r.state.players[0]!.discards.at(-1)!;
+    expect(last.tile).toBe(drawn);
+    expect(last.tsumogiri).toBe(true);
+    expect([0, 1, 2, 3].map((seat) => timeLimitMs(r.state, seat))).toEqual([5000, 20000, 20000, 20000]);
+    expect(getView(r.state, 2).players[0]!.timeLimitMs).toBe(5000); // 남에게도 보임
+  });
+
+  it('선언 창에서 시간 초과하면 패스 + 후리텐 + 5초', () => {
+    const { state } = createGame({ config: makeConfig(4), seed: 'x', wall: stackWall(4, RON_SETUP) });
+    const s1 = apply(state, { type: 'discard', seat: 0, tile: findTile(state, 0, '5s') }).state;
+    const s2 = apply(s1, { type: 'timeout', seat: 1 }).state;
+    expect(s2.phase).toBe('turn');
+    expect(s2.players[1]!.furitenTemp).toBe(true);
+    expect(timeLimitMs(s2, 1)).toBe(5000);
+  });
+
+  it('다음 국에는 20초로 복귀', () => {
+    let s = createGame({ config: makeConfig(4), seed: 'x', wall: stackWall(4, RON_SETUP) }).state;
+    s = apply(s, { type: 'timeout', seat: 0 }).state;
+    expect(timeLimitMs(s, 0)).toBe(5000);
+    for (let seat = 0; seat < 4; seat++) s = apply(s, { type: 'setConnected', seat, connected: false }).state;
+    s = runDisconnected(s).state;
+    expect(s.phase).toBe('roundEnd');
+    expect(timeLimitMs(s, 0)).toBe(5000); // 결과 화면까지는 그 국
+    s = apply(s, { type: 'nextRound' }).state;
+    expect(timeLimitMs(s, 0)).toBe(20000);
+  });
+
+  it('행동할 차례가 아닌 자리의 시간 초과는 거부', () => {
+    const { state } = createGame({ config: makeConfig(4), seed: 'x', wall: stackWall(4, RON_SETUP) });
+    expect(() => apply(state, { type: 'timeout', seat: 2 })).toThrow();
+  });
+
+  it('행동 중 표시: 선언 창은 본인에게만, 남에게는 타패한 사람이 행동 중으로 보임', () => {
+    const { state } = createGame({ config: makeConfig(4), seed: 'x', wall: stackWall(4, RON_SETUP) });
+    expect(getView(state, 1).players.map((p) => p.acting)).toEqual([true, false, false, false]);
+    const s1 = apply(state, { type: 'discard', seat: 0, tile: findTile(state, 0, '5s') }).state;
+    expect(getView(s1, 1).players.map((p) => p.acting)).toEqual([false, true, false, false]);
+    expect(getView(s1, 2).players.map((p) => p.acting)).toEqual([true, false, false, false]);
+  });
+});
+
 describe('도중 유국', () => {
+  it('구종구패: 선언자 손패는 공개', () => {
+    const wall = stackWall(4, { hands: ['19m19p19s1234z23m5p'], draws: '5z' });
+    const { state } = createGame({ config: makeConfig(4), seed: 'k', wall });
+    const r = apply(state, { type: 'kyuushu', seat: 0 }).state.lastResult!;
+    expect(r.abortReason).toBe('kyuushu');
+    expect(r.hands[0]).toHaveLength(14);
+    r.hands.slice(1).forEach((h, i) => expect(h !== null).toBe(r.tenpai.includes(i + 1)));
+  });
+
   it('사개깡: 4번째 깡 뒤 타패를 울어도 유국', () => {
     const { state } = createGame({ config: makeConfig(4), seed: 'x', wall: stackWall(4, RON_SETUP) });
     const s1 = apply(state, { type: 'discard', seat: 0, tile: findTile(state, 0, '5s') }).state;

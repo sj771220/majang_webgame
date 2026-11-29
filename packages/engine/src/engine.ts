@@ -41,7 +41,7 @@ function freshPlayer(score: number): PlayerState {
   return {
     score, connected: true, hand: [], drawn: null, melds: [], discards: [], nuki: [],
     riichi: 'none', riichiPending: 'none', ippatsu: false, furitenTemp: false, furitenRiichi: false,
-    kuikaeBan: [], hasDiscarded: false, yakumanStatus: 'none',
+    kuikaeBan: [], hasDiscarded: false, yakumanStatus: 'none', timedOut: false,
   };
 }
 
@@ -277,6 +277,14 @@ export function apply(state: GameState, action: Action): ApplyResult {
     s.players[action.seat]!.connected = action.connected;
     ev.push({ type: 'connection', seat: action.seat, connected: action.connected });
     return { state: s, events: ev };
+  }
+  if (action.type === 'timeout') {
+    // 시간 초과: 자동 행동(쯔모기리/패스)을 하고, 이 국이 끝날 때까지 짧은 제한 시간 적용
+    const auto = seatsToAct(state).includes(action.seat) ? autoAction(state, action.seat) : null;
+    if (!auto) throw new Error(`시간 초과 처리 불가: 자리 ${action.seat}는 지금 행동할 차례가 아님`);
+    const r = apply(state, auto);
+    r.state.players[action.seat]!.timedOut = true;
+    return { state: r.state, events: [{ type: 'timeout', seat: action.seat }, ...r.events] };
   }
   if (action.type === 'nextRound') {
     if (s.phase !== 'roundEnd') throw new Error('국이 끝나지 않았음');
@@ -698,11 +706,12 @@ function endRound(s: GameState, ev: Events, r: PartialResult): void {
   const showUra = wins.some((w) => s.players[w.seat]!.riichi !== 'none');
   // 유국(도중 유국 포함) 시 텐파이 판정. 화료로 끝난 국은 텐파이를 공개하지 않는다
   const tenpai = r.kind === 'win' ? [] : (r.tenpai ?? s.players.map((p, seat) => (playerWaits(p).length > 0 ? seat : -1)).filter((x) => x >= 0));
-  // 손패 공개: 화료자(화료패 포함) · 텐파이한 사람만. 텐파이 없는 유국이면 아무도 공개하지 않음
+  // 손패 공개: 화료자(화료패 포함) · 텐파이한 사람 · 구종구패 선언자. 그 외(텐파이 없는 유국 등)는 비공개
   const hands = s.players.map((p, seat): TileId[] | null => {
     const win = wins.find((w) => w.seat === seat);
     if (win) return win.hand.slice();
     if (tenpai.includes(seat)) return p.hand.slice();
+    if (r.abortReason === 'kyuushu' && seat === s.turn) return p.hand.slice(); // 구종구패 선언자는 증명을 위해 공개
     return null;
   });
   const result: RoundResult = {
@@ -755,6 +764,26 @@ function finishGame(s: GameState, ev: Events): void {
 // ---------------------------------------------------------------------------
 // 조회
 // ---------------------------------------------------------------------------
+
+/**
+ * 자동 행동 (공통 규칙 3: 접속이 끊긴 동안은 쯔모기리만, 화료·울기 없음). 시간 초과에도 같은 행동을 쓴다.
+ * - 자기 차례: 쯔모한 패를 그대로 버림 (울고 난 직후라 쯔모패가 없으면 버릴 수 있는 첫 패)
+ * - 선언 창: 패스
+ */
+export function autoAction(s: GameState, seat: Seat): PlayerAction | null {
+  const legal = legalActions(s, seat);
+  if (legal.length === 0) return null;
+  if (s.phase === 'call') return legal.find((a) => a.type === 'pass') ?? null;
+  const p = s.players[seat]!;
+  const discards = legal.filter((a) => a.type === 'discard' && !a.riichi);
+  return discards.find((a) => a.type === 'discard' && a.tile === p.drawn) ?? discards[0] ?? null;
+}
+
+/** 이 자리의 현재 1행동 제한 시간 (이번 국에 시간 초과한 적 있으면 짧은 시간) */
+export function timeLimitMs(s: GameState, seat: Seat): number {
+  const { normalMs, penaltyMs } = s.config.timeLimit;
+  return s.players[seat]!.timedOut ? penaltyMs : normalMs;
+}
 
 /** 지금 행동해야 하는 자리들 (서버 타이머·자동 진행용) */
 export function seatsToAct(s: GameState): Seat[] {

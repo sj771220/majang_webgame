@@ -32,6 +32,12 @@ export interface GameConfig {
    * "다음 쯔모까지 걸린 시간"으로 창 유무를 알 수 없게 한다. 기본 5% / 2000ms (약 20타패에 1회)
    */
   decoyDelay: { chance: number; ms: number };
+  /**
+   * 행동 제한 시간 (타패·선언 창 모두 1행동당). 서버가 타이머로 사용.
+   * 한 국에서 한 번이라도 시간 초과한 사람은 그 국이 끝날 때까지 penaltyMs, 다음 국에 normalMs로 복귀.
+   * 기본 20000ms / 5000ms
+   */
+  timeLimit: { normalMs: number; penaltyMs: number };
 }
 
 export function makeConfig(players: 3 | 4 = 4, overrides: Partial<Omit<GameConfig, 'players'>> = {}): GameConfig {
@@ -45,6 +51,7 @@ export function makeConfig(players: 3 | 4 = 4, overrides: Partial<Omit<GameConfi
     tobi: true,
     agariYame: true,
     decoyDelay: { chance: 0.05, ms: 2000 },
+    timeLimit: { normalMs: 20000, penaltyMs: 5000 },
     ...overrides,
     rules: makeRules({ ...overrides.rules, players }),
   };
@@ -69,9 +76,11 @@ export type Action =
   /** 시스템: 국 결과 확인 후 다음 국으로 */
   | { type: 'nextRound' }
   /** 시스템: 접속 상태 변경 */
-  | { type: 'setConnected'; seat: Seat; connected: boolean };
+  | { type: 'setConnected'; seat: Seat; connected: boolean }
+  /** 시스템: 제한 시간 초과 → 자동 행동(쯔모기리/패스) + 그 국 동안 짧은 제한 시간 */
+  | { type: 'timeout'; seat: Seat };
 
-export type PlayerAction = Exclude<Action, { type: 'nextRound' } | { type: 'setConnected' }>;
+export type PlayerAction = Exclude<Action, { type: 'nextRound' } | { type: 'setConnected' } | { type: 'timeout' }>;
 
 // ---------------------------------------------------------------------------
 // 상태
@@ -118,6 +127,8 @@ export interface PlayerState {
   hasDiscarded: boolean;
   /** 마지막으로 알린 역만 텐파이 상태 */
   yakumanStatus: YakumanTenpaiStatus;
+  /** 이번 국에서 시간 초과한 적 있음 → 이 국 동안 짧은 제한 시간 (다음 국에 초기화) */
+  timedOut: boolean;
 }
 
 export interface DeadWall {
@@ -164,7 +175,7 @@ export interface RoundResult {
   deltas: number[];
   doraIndicators: TileId[];
   uraIndicators: TileId[];
-  /** 국 종료 시 공개 손패: 화료자·텐파이한 사람만, 나머지는 null */
+  /** 국 종료 시 공개 손패: 화료자·텐파이한 사람·구종구패 선언자, 나머지는 null */
   hands: (TileId[] | null)[];
   renchan: boolean;
   gameOver: boolean;
@@ -229,6 +240,8 @@ export type GameEvent =
   | { type: 'win'; result: RoundResult }
   | { type: 'ryuukyoku'; result: RoundResult }
   | { type: 'connection'; seat: Seat; connected: boolean }
+  /** 시간 초과로 자동 행동함 (이어서 그 행동의 이벤트가 따라온다) */
+  | { type: 'timeout'; seat: Seat }
   | { type: 'gameEnd'; standings: FinalStanding[] };
 
 export interface ApplyResult {

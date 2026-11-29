@@ -1,5 +1,5 @@
 import type { RiichiState, TileId, TileKind, YakumanTenpaiStatus } from '@riichi/rules';
-import { legalActions } from './engine.js';
+import { legalActions, seatsToAct, timeLimitMs } from './engine.js';
 import { isFuriten, playerWaits, visibleDora } from './helpers.js';
 import type {
   DiscardInfo, EngineMeld, FinalStanding, GameEvent, GameState, PendingKind, Phase, PlayerAction, RoundResult, Seat,
@@ -19,6 +19,10 @@ export interface PublicPlayer {
   nuki: TileId[];
   riichi: RiichiState;
   handCount: number;
+  /** 1행동 제한 시간 ms (이번 국에 시간 초과했으면 짧음) — 모두에게 공개 */
+  timeLimitMs: number;
+  /** 지금 행동을 기다리는 중인지 (선언 창은 본인에게만 표시되므로 남의 창 대기는 false) */
+  acting: boolean;
 }
 
 export interface SelfInfo {
@@ -59,6 +63,12 @@ export function getView(s: GameState, seat: Seat): GameView {
   const me = s.players[seat]!;
   const inWindow = s.phase === 'call' && s.pending !== null && s.pending.options[seat] !== undefined;
   const hidden = s.phase === 'call' && !inWindow;
+  // 이 사람 화면에서 "행동 중"으로 보일 자리: 선언 창에서는 자기 자신만, 숨김이면 타패한 사람
+  const actingSeats = new Set<Seat>(
+    s.phase === 'turn' ? [s.turn]
+      : s.phase === 'call' ? (seatsToAct(s).includes(seat) ? [seat] : [s.pending!.from])
+        : [],
+  );
   return {
     seat,
     phase: hidden ? 'waiting' : s.phase,
@@ -79,6 +89,8 @@ export function getView(s: GameState, seat: Seat): GameView {
       nuki: p.nuki.slice(),
       riichi: p.riichi,
       handCount: p.hand.length,
+      timeLimitMs: timeLimitMs(s, i),
+      acting: actingSeats.has(i),
     })),
     self: {
       hand: me.hand.slice(),
