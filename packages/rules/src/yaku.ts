@@ -48,6 +48,8 @@ export function structureTiles(s: HandStructure): TileKind[] {
 }
 
 const GREEN = new Set<TileKind>([19, 20, 21, 23, 25, HATSU]); // 2 3 4 6 8s + 발
+const BLACK = new Set<TileKind>([10, 12, 16, 27, 28, 29, 30]); // 2 4 8p + 동남서북
+const DAISHARIN_NAMES = ['대수린', '대차륜', '대죽림']; // 만 / 통 / 삭
 
 export interface YakuResult {
   /** 역만이 하나라도 있으면 역만만 담긴다 */
@@ -89,16 +91,60 @@ function findYakuman(s: HandStructure, ctx: WinContext, rules: RuleConfig): Yaku
   if (tiles.every((k) => GREEN.has(k))) out.push(ykm('ryuuiisou', '녹일색', 1));
   if (tiles.every(isTerminal)) out.push(ykm('chinroutou', '청노두', 1));
 
+  // 로컬: 흑일색 (2·4·8통 + 풍패)
+  if (localOn(rules, 'heiiisou') && tiles.every((k) => BLACK.has(k))) out.push(ykm('heiiisou', '흑일색', 1));
+  // 로컬: 카가백만석 (만수만, 숫자 합 100)
+  if (localOn(rules, 'kaga') && tiles.every((k) => k < 9) && tiles.reduce((a, k) => a + k + 1, 0) === 100) {
+    out.push(ykm('kaga', '카가백만석', 2));
+  }
+  // 로컬: 대차륜/대수린/대죽림 (한 수트 연속 7종이 2장씩)
+  if (localOn(rules, 'daisharin') && tiles.length === 14) {
+    const suit = suitIndex(tiles[0]!);
+    if (suit < 3 && tiles.every((k) => suitIndex(k) === suit)) {
+      const c = toCounts(tiles).slice(suit * 9, suit * 9 + 9);
+      for (let start = 0; start <= 2; start++) {
+        if (c.every((n, i) => n === (i >= start && i < start + 7 ? 2 : 0))) {
+          out.push(ykm('daisharin', DAISHARIN_NAMES[suit]!, 1));
+          break;
+        }
+      }
+    }
+  }
+
   if (s.form !== 'standard') return out;
   const sets = s.sets;
   const triplets = sets.filter(isTriplet);
+  const tripletOf = (k: TileKind) => triplets.some((t) => t.tile === k);
+
+  // 로컬: 금문교 (한 수트 123·345·567·789)
+  if (localOn(rules, 'kinmonkyou')) {
+    for (let suit = 0; suit < 3; suit++) {
+      const b = suit * 9;
+      const shuntsuStarts = sets.filter((t) => t.type === 'shuntsu').map((t) => t.tile);
+      if ([b, b + 2, b + 4, b + 6].every((x) => shuntsuStarts.includes(x))) {
+        out.push(ykm('kinmonkyou', '금문교', 1));
+        break;
+      }
+    }
+  }
+  // 로컬: 화조풍월 (5통·1삭·1통·자풍) / 풍화설월 (자풍·5통·백·1통)
+  if (localOn(rules, 'kachoufuugetsu') && [13, 18, 9, ctx.seatWind].every(tripletOf)) {
+    out.push(ykm('kachoufuugetsu', '화조풍월', 1));
+  }
+  if (localOn(rules, 'fuukasetsugetsu') && [ctx.seatWind, 13, HAKU, 9].every(tripletOf)) {
+    out.push(ykm('fuukasetsugetsu', '풍화설월', 1));
+  }
 
   // 사암각
   if (sets.filter(isConcealedTriplet).length === 4) {
     out.push(s.wait === 'tanki' ? ykm('suuankou_tanki', '스안커 단기', dbl) : ykm('suuankou', '스안커', 1));
   }
-  // 대삼원
-  if (triplets.filter((t) => isDragon(t.tile)).length === 3) out.push(ykm('daisangen', '대삼원', 1));
+  // 대삼원 / 초삼원(로컬: 삼원패 3종 모두 깡, 대삼원 대체)
+  if (triplets.filter((t) => isDragon(t.tile)).length === 3) {
+    const allKan = triplets.filter((t) => isDragon(t.tile) && t.type === 'kantsu').length === 3;
+    if (allKan && localOn(rules, 'chousangen')) out.push(ykm('chousangen', '초삼원', 2));
+    else out.push(ykm('daisangen', '대삼원', 1));
+  }
   // 사희화
   const windTriplets = triplets.filter((t) => isWind(t.tile)).length;
   if (windTriplets === 4) out.push(ykm('daisuushii', '대사희', dbl));
@@ -193,12 +239,31 @@ function findYaku(s: HandStructure, ctx: WinContext, rules: RuleConfig): YakuHit
     else out.push(hit('junchan', '준찬타', kuisagari(3)));
   }
 
-  // 일기통관
+  // 일기통관 / 순일기통관전대요구(로컬)
+  const isChinitsu = suits.size === 1 && !hasHonor;
   for (let suit = 0; suit < 3; suit++) {
     const b = suit * 9;
-    if ([b, b + 3, b + 6].every((x) => shuntsu.some((t) => t.tile === x))) {
+    const ittsuStarts = [b, b + 3, b + 6];
+    if (!ittsuStarts.every((x) => shuntsu.some((t) => t.tile === x))) continue;
+    // 일기통관에 쓴 순자 3개를 빼고 남은 면자 1개 + 작두가 노두패를 포함하는지 (자패 없음)
+    const rest = sets.slice();
+    for (const x of ittsuStarts) rest.splice(rest.findIndex((t) => t.type === 'shuntsu' && t.tile === x), 1);
+    const junchanRest = !hasHonor && rest.every(setHasYaochu) && isTerminal(s.pair);
+    if (junchanRest && !isChinitsu && localOn(rules, 'junchan_ittsu')) {
+      out.push(hit('junchan_ittsu', '순일기통관전대요구', kuisagari(4)));
+    } else {
       out.push(hit('ittsu', '일기통관', kuisagari(2)));
-      break;
+    }
+    break;
+  }
+
+  // 일색사보고(로컬): 한 수트 순자 4개가 1칸 또는 2칸씩 비껴남
+  if (localOn(rules, 'suubukou') && shuntsu.length === 4) {
+    const starts = shuntsu.map((t) => t.tile).sort((a, b) => a - b);
+    const sameSuit = starts.every((x) => suitIndex(x) === suitIndex(starts[0]!));
+    const step = starts[1]! - starts[0]!;
+    if (sameSuit && (step === 1 || step === 2) && starts.every((x, i) => x === starts[0]! + step * i)) {
+      out.push(hit('suubukou', '일색사보고', kuisagari(6)));
     }
   }
 

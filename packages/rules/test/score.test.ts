@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   EAST, SOUTH, WEST,
-  basePointsFor, calcPayment, makeRules, parseKinds, scoreWin,
+  basePointsFor, calcPayment, makeRules, parseKinds, scoreWin, yakumanTenpai,
   type Meld, type RuleConfig, type ScoreResult, type WinContext,
 } from '../src/index.js';
 
@@ -134,13 +134,13 @@ describe('대기 해석과 부수', () => {
     expect(scoreWin(c, { isDealer: false })).toBeNull();
   });
 
-  it('연풍 작두는 4부(옵션 2부), 역패 작두가 있으면 핑후 아님', () => {
+  it('연풍 작두는 기본 2부(옵션 4부), 역패 작두가 있으면 핑후 아님', () => {
     const c = ctx('234567m234p67s11z', '5s', { seatWind: EAST, roundWind: EAST, riichi: 'riichi' });
     const r = score(c, { isDealer: true });
     expect(ids(r)).toEqual(['riichi']);
-    expect(r.fuDetails).toContainEqual({ label: '역패 작두', fu: 4 });
-    const r2 = score(c, { isDealer: true }, makeRules({ doubleWindPairFu: 2 }));
-    expect(r2.fuDetails).toContainEqual({ label: '역패 작두', fu: 2 });
+    expect(r.fuDetails).toContainEqual({ label: '역패 작두', fu: 2 });
+    const r2 = score(c, { isDealer: true }, makeRules({ doubleWindPairFu: 4 }));
+    expect(r2.fuDetails).toContainEqual({ label: '역패 작두', fu: 4 });
   });
 
   it('간짱/양면 두 해석이 가능하면 높은 쪽 (23345m + 4m)', () => {
@@ -269,10 +269,108 @@ describe('역만', () => {
     const base = '234567m234p67s88s';
     expect(ids(score(ctx(base, '5s', { isTsumo: true, seatWind: EAST, tenhou: true }), { isDealer: true }))).toEqual(['tenhou']);
     expect(ids(score(ctx(base, '5s', { isTsumo: true, chiihou: true })))).toEqual(['chiihou']);
-    // 인화 기본값: 만관 취급(5판짜리 역)
+    // 인화 기본값: 역만
     const renhou = score(ctx(base, '5s', { renhou: true }));
-    expect(renhou.limit).toBe('haneman'); // 인화5 + 핑후 + 탕야오 = 7판
-    expect(score(ctx(base, '5s', { renhou: true }), {}, makeRules({ renhouValue: 'yakuman' })).limit).toBe('yakuman');
+    expect(ids(renhou)).toEqual(['renhou']);
+    expect(renhou.payment.total).toBe(32000);
+    // 만관 옵션: 5판짜리 역 → 인화5 + 핑후 + 탕야오 = 7판 하네만
+    expect(score(ctx(base, '5s', { renhou: true }), {}, makeRules({ renhouValue: 'mangan' })).limit).toBe('haneman');
+  });
+});
+
+describe('로컬 역', () => {
+  const noLocal = (id: string) => makeRules({ localYaku: { [id]: false } });
+
+  it('순일기통관전대요구: 4판, 일기통관 대체', () => {
+    const c = ctx('789m123456789p9s', '9s'); // 789m 123p 456p 789p 99s
+    const r = score(c);
+    expect(ids(r)).toEqual(['junchan_ittsu']);
+    expect(r.han).toBe(4);
+    expect(ids(score(c, {}, noLocal('junchan_ittsu')))).toEqual(['ittsu']);
+  });
+
+  it('순일기통관전대요구: 울면 3판, 청일색과는 불복합', () => {
+    const open = score(ctx('123456789p9s', '9s', { melds: [chi('7m')] }));
+    expect(open.yaku).toEqual([{ id: 'junchan_ittsu', name: '순일기통관전대요구', han: 3, yakuman: 0 }]);
+    const chin = score(ctx('123456789789p9p', '9p'));
+    expect(ids(chin)).toContain('chinitsu');
+    expect(ids(chin)).not.toContain('junchan_ittsu');
+  });
+
+  it('일색사보고: 1칸씩 6판 / 울면 5판', () => {
+    const r = score(ctx('123234345456m9s', '9s'));
+    expect(ids(r)).toContain('suubukou');
+    const open = score(ctx('123234345m9s', '9s', { melds: [chi('4m')] }));
+    expect(open.yaku.find((y) => y.id === 'suubukou')!.han).toBe(5);
+  });
+
+  it('금문교: 역만 (일색사보고 2칸형의 상위)', () => {
+    const r = score(ctx('123345567789p5p', '5p'));
+    expect(ids(r)).toEqual(['kinmonkyou']);
+    const off = score(ctx('123345567789p5p', '5p'), {}, noLocal('kinmonkyou'));
+    expect(ids(off)).toContain('suubukou');
+  });
+
+  it('화조풍월 / 풍화설월 (자풍 = 동)', () => {
+    const r1 = score(ctx('111p555p111s7z', '7z', { seatWind: EAST, melds: [pon('1z')] }));
+    expect(ids(r1)).toEqual(['kachoufuugetsu']);
+    const r2 = score(ctx('111p555p111z9s', '9s', { seatWind: EAST, melds: [pon('5z')] }));
+    expect(ids(r2)).toEqual(['fuukasetsugetsu']);
+  });
+
+  it('초삼원: 더블 역만, 대삼원 대체', () => {
+    const c = ctx('123s2m', '2m', { melds: [ankan('5z'), ankan('6z'), minkan('7z')] });
+    const r = score(c);
+    expect(ids(r)).toEqual(['chousangen']);
+    expect(r.yakumanMultiplier).toBe(2);
+    expect(ids(score(c, {}, noLocal('chousangen')))).toEqual(['daisangen']);
+  });
+
+  it('흑일색', () => {
+    expect(ids(score(ctx('444p888p333z4z', '4z', { melds: [pon('2p')] })))).toEqual(['heiiisou']);
+  });
+
+  it('카가백만석: 만수 합 100 (깡은 4장) = 더블 역만', () => {
+    // 11m 345m 567m 8888m 9999m → 2+12+18+32+36 = 100
+    const r = score(ctx('1345567m', '1m', { melds: [ankan('8m'), ankan('9m')] }));
+    expect(ids(r)).toEqual(['kaga']);
+    expect(r.yakumanMultiplier).toBe(2);
+  });
+
+  it('대차륜 / 대죽림 / 대수린', () => {
+    const p = score(ctx('2233445566778p', '8p'));
+    expect(p.yaku).toEqual([{ id: 'daisharin', name: '대차륜', han: 0, yakuman: 1 }]);
+    expect(score(ctx('1122334455667s', '7s')).yaku[0]!.name).toBe('대죽림');
+    expect(score(ctx('3344556677889m', '9m')).yaku[0]!.name).toBe('대수린');
+  });
+});
+
+describe('역만 텐파이 판정 (연출)', () => {
+  const tp = (hand: string, melds: Meld[] = []) =>
+    yakumanTenpai({ hand: k(hand), melds, seatWind: SOUTH, roundWind: EAST });
+
+  it('국사 13면 대기 → 확정', () => {
+    expect(tp('19m19p19s1234567z').status).toBe('confirmed');
+  });
+
+  it('스안커 단기 → 확정', () => {
+    expect(tp('111m222p333s444s5z').status).toBe('confirmed');
+  });
+
+  it('스안커 샤보 → 준비 (쯔모만 역만)', () => {
+    const r = tp('111m222p333s4466s');
+    expect(r.status).toBe('possible');
+    const w6 = r.waits.find((w) => w.tile === one('6s'))!;
+    expect(w6.tsumo).toBe(1);
+    expect(w6.ron).toBe(0);
+  });
+
+  it('대삼원/소삼원 갈림 → 준비', () => {
+    expect(tp('77z123m99p', [pon('5z'), pon('6z')]).status).toBe('possible');
+  });
+
+  it('일반 텐파이 → 없음', () => {
+    expect(tp('234567m234p67s88s').status).toBe('none');
   });
 });
 

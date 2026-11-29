@@ -50,8 +50,37 @@ export interface WinContext {
   nukiCount?: number;
 }
 
-/** 로컬 역 ID. 제작자 설정으로 켜고 끈다. */
-export type LocalYakuId = 'daichisei' | 'renhou';
+/**
+ * 로컬 역 ID. 제작자 설정으로 켜고 끈다.
+ * - daichisei       대칠성: 자패 치또이 (더블 역만, 자일색 대체)
+ * - renhou          인화 (역만 또는 만관)
+ * - junchan_ittsu   순일기통관전대요구: 일기통관 + 나머지 준찬타형 (4판/울면 3판, 일기통관 대체, 청일색과 불복합)
+ * - suubukou        일색사보고: 한 수트 순자 4개가 1칸 또는 2칸씩 (6판/울면 5판)
+ * - kinmonkyou      금문교: 한 수트 123·345·567·789 (역만, 추가 조건 없음)
+ * - kachoufuugetsu  화조풍월: 5통·1삭·1통·자풍 커쯔 (역만)
+ * - fuukasetsugetsu 풍화설월: 자풍·5통·백·1통 커쯔 (역만)
+ * - chousangen      초삼원: 삼원패 3종 모두 깡 (더블 역만, 대삼원 대체)
+ * - heiiisou        흑일색: 2·4·8통과 풍패만 (역만)
+ * - kaga            카가백만석: 만수만으로 숫자 합 정확히 100, 깡은 4장 (더블 역만)
+ * - daisharin       대차륜(통)/대수린(만)/대죽림(삭): 한 수트 연속 7종 치또이 (역만)
+ */
+export type LocalYakuId =
+  | 'daichisei'
+  | 'renhou'
+  | 'junchan_ittsu'
+  | 'suubukou'
+  | 'kinmonkyou'
+  | 'kachoufuugetsu'
+  | 'fuukasetsugetsu'
+  | 'chousangen'
+  | 'heiiisou'
+  | 'kaga'
+  | 'daisharin';
+
+export const ALL_LOCAL_YAKU: readonly LocalYakuId[] = [
+  'daichisei', 'renhou', 'junchan_ittsu', 'suubukou', 'kinmonkyou', 'kachoufuugetsu',
+  'fuukasetsugetsu', 'chousangen', 'heiiisou', 'kaga', 'daisharin',
+];
 
 export interface RuleConfig {
   players: 3 | 4;
@@ -65,13 +94,13 @@ export interface RuleConfig {
   kazoeYakuman: boolean;
   /** 4판30부·3판60부를 만관으로 절상. 기본 false */
   kiriageMangan: boolean;
-  /** 연풍패 작두 부수 (2 또는 4). 기본 4 */
+  /** 연풍패 작두 부수 (2 또는 4). 기본 2 (온라인 게임 룰) */
   doubleWindPairFu: 2 | 4;
-  /** 켜진 로컬 역 */
+  /** 켜진 로컬 역 (기본: 전부 켜짐) */
   localYaku: Partial<Record<LocalYakuId, boolean>>;
   /** 대칠성 역만 배수. 기본 2 (자일색을 대체) */
   daichiseiMultiplier: number;
-  /** 인화 처리: 'yakuman' | 'mangan'. 기본 'mangan' */
+  /** 인화 처리: 'yakuman' | 'mangan'. 기본 'yakuman' */
   renhouValue: 'yakuman' | 'mangan';
   /** 삼마 쯔모 지불: 'tsumozon'(없는 사람 몫 생략) | 'split'(북가 몫을 둘이 반씩). 기본 'tsumozon' */
   sanmaTsumo: 'tsumozon' | 'split';
@@ -84,10 +113,10 @@ export const DEFAULT_RULES: RuleConfig = {
   doubleYakuman: true,
   kazoeYakuman: true,
   kiriageMangan: false,
-  doubleWindPairFu: 4,
-  localYaku: { daichisei: true, renhou: true },
+  doubleWindPairFu: 2,
+  localYaku: Object.fromEntries(ALL_LOCAL_YAKU.map((id) => [id, true])),
   daichiseiMultiplier: 2,
-  renhouValue: 'mangan',
+  renhouValue: 'yakuman',
   sanmaTsumo: 'tsumozon',
 };
 
