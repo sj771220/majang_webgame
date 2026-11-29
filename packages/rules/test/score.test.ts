@@ -418,6 +418,12 @@ describe('삼마', () => {
     const r = score(ctx('123m456p789s13s99m', '2s', { riichi: 'riichi', nukiCount: 2, doraIndicators: [WEST] }), {}, sanma);
     expect(r.dora).toEqual({ dora: 2, ura: 0, red: 0, nuki: 2 });
   });
+  it('북 커쯔는 역패가 아님 (자풍은 동·남·서뿐)', () => {
+    for (const seatWind of [EAST, SOUTH, WEST]) {
+      const c = ctx('123p456p789s11s', '1s', { melds: [pon('4z')], seatWind });
+      expect(scoreWin(c, { isDealer: seatWind === EAST }, sanma)).toBeNull();
+    }
+  });
   it('북 도라 중복: 표시패 서 2장 + 뒷도라 서 1장이면 북 1장당 3판 추가', () => {
     const r = score(
       ctx('123m456p789s13s99m', '2s', { riichi: 'riichi', nukiCount: 2, doraIndicators: [WEST, WEST], uraIndicators: [WEST] }),

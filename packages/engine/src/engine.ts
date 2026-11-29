@@ -234,7 +234,7 @@ function computeCallOptions(s: GameState, kind: PendingKind, from: Seat, tile: T
   const out: PlayerAction[] = [];
 
   if (playerWaits(p).includes(k) && !isFuriten(p)) {
-    const r = evaluateWin(s, seat, tile, false, { chankan: kind !== 'discard' });
+    const r = evaluateWin(s, seat, tile, false, { chankan: kind === 'chankan' || kind === 'ankan' }); // 북 뽑기 론은 창깡 아님
     // 안깡은 국사무쌍만 창깡 가능
     if (r && (kind !== 'ankan' || r.structure.form === 'kokushi')) out.push({ type: 'ron', seat });
   }
@@ -433,7 +433,8 @@ function doNuki(s: GameState, ev: Events, seat: Seat): void {
   p.nuki.push(tile);
   p.drawn = null;
   ev.push({ type: 'nuki', seat, tile });
-  draw(s, ev, seat, true);
+  // 뽑은 북으로 론 가능. 론이 없으면 영상패 쯔모 (영상개화 가능)
+  openCallWindow(s, ev, 'nuki', seat, tile);
 }
 
 // ---------------------------------------------------------------------------
@@ -456,12 +457,18 @@ function openCallWindow(
     if (opts.length) options[seat] = [...opts, { type: 'pass', seat }];
   }
   if (Object.keys(options).length === 0) {
-    if (kind === 'discard') afterDiscardPassed(s, ev, from);
-    else completeKan(s, ev, kan!);
+    closeWindowWithoutRon(s, ev, kind, from, kan);
     return;
   }
   s.pending = { kind, from, tile, options, responses: {}, ...(kan ? { kan } : {}) };
   s.phase = 'call';
+}
+
+/** 깡·북 뽑기 창이 론 없이 닫히면 영상패 쯔모로 이어간다 */
+function closeWindowWithoutRon(s: GameState, ev: Events, kind: PendingKind, from: Seat, kan?: PendingCall['kan']): void {
+  if (kind === 'discard') afterDiscardPassed(s, ev, from);
+  else if (kind === 'nuki') draw(s, ev, from, true);
+  else completeKan(s, ev, kan!);
 }
 
 /** 론을 놓친 사람은 동순 후리텐, 리치 중이면 영구 후리텐 */
@@ -498,7 +505,7 @@ function resolveCall(s: GameState, ev: Events): void {
     return;
   }
   if (pend.kind !== 'discard') {
-    completeKan(s, ev, pend.kan!);
+    closeWindowWithoutRon(s, ev, pend.kind, pend.from, pend.kan);
     return;
   }
 
@@ -618,7 +625,7 @@ function winRon(s: GameState, ev: Events, pend: PendingCall, winners: Seat[]): v
   const wins: WinResult[] = [];
   for (const seat of winners) {
     const p = s.players[seat]!;
-    const score = evaluateWin(s, seat, pend.tile, false, { chankan: pend.kind !== 'discard' })!;
+    const score = evaluateWin(s, seat, pend.tile, false, { chankan: pend.kind === 'chankan' || pend.kind === 'ankan' })!;
     const amount = score.payment.fromDiscarder!;
     deltas[seat]! += amount;
     deltas[pend.from]! -= amount;
@@ -634,6 +641,9 @@ function winRon(s: GameState, ev: Events, pend: PendingCall, winners: Seat[]): v
     meld.type = 'pon';
     meld.tiles = meld.tiles.filter((id) => id !== pend.tile);
     s.kanSeats.pop();
+  }
+  if (pend.kind === 'nuki') {
+    discarder.nuki = discarder.nuki.filter((id) => id !== pend.tile); // 뽑은 북은 화료자에게
   }
   endRound(s, ev, { kind: 'win', wins, deltas, renchan: winners.includes(s.dealer) });
 }
@@ -686,16 +696,25 @@ function endRound(s: GameState, ev: Events, r: PartialResult): void {
 
   const wins = r.wins ?? [];
   const showUra = wins.some((w) => s.players[w.seat]!.riichi !== 'none');
+  // 유국(도중 유국 포함) 시 텐파이 판정. 화료로 끝난 국은 텐파이를 공개하지 않는다
+  const tenpai = r.kind === 'win' ? [] : (r.tenpai ?? s.players.map((p, seat) => (playerWaits(p).length > 0 ? seat : -1)).filter((x) => x >= 0));
+  // 손패 공개: 화료자(화료패 포함) · 텐파이한 사람만. 텐파이 없는 유국이면 아무도 공개하지 않음
+  const hands = s.players.map((p, seat): TileId[] | null => {
+    const win = wins.find((w) => w.seat === seat);
+    if (win) return win.hand.slice();
+    if (tenpai.includes(seat)) return p.hand.slice();
+    return null;
+  });
   const result: RoundResult = {
     kind: r.kind,
     ...(r.abortReason ? { abortReason: r.abortReason } : {}),
     wins,
-    tenpai: r.tenpai ?? [],
+    tenpai,
     nagashi: r.nagashi ?? [],
     deltas: r.deltas,
     doraIndicators: visibleDora(s),
     uraIndicators: showUra ? visibleUra(s) : [],
-    hands: s.players.map((p) => p.hand.slice()),
+    hands,
     renchan: r.renchan,
     gameOver,
   };

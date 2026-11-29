@@ -2,7 +2,7 @@ import type { RiichiState, TileId, TileKind, YakumanTenpaiStatus } from '@riichi
 import { legalActions } from './engine.js';
 import { isFuriten, playerWaits, visibleDora } from './helpers.js';
 import type {
-  DiscardInfo, EngineMeld, FinalStanding, GameEvent, GameState, Phase, PlayerAction, RoundResult, Seat,
+  DiscardInfo, EngineMeld, FinalStanding, GameEvent, GameState, PendingKind, Phase, PlayerAction, RoundResult, Seat,
 } from './types.js';
 
 /**
@@ -49,7 +49,7 @@ export interface GameView {
   players: PublicPlayer[];
   self: SelfInfo;
   /** 선언 창: 어떤 패에 대한 창인지 */
-  pending: { from: Seat; tile: TileId; kind: 'discard' | 'chankan' | 'ankan' } | null;
+  pending: { from: Seat; tile: TileId; kind: PendingKind } | null;
   legal: PlayerAction[];
   lastResult: RoundResult | null;
   standings: FinalStanding[] | null;

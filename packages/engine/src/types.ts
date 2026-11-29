@@ -27,6 +27,11 @@ export interface GameConfig {
   tobi: boolean;
   /** 오라스 친이 1위로 화료/텐파이하면 종료 (아가리야메·텐파이야메) */
   agariYame: boolean;
+  /**
+   * 선언 창 위장 지연 (서버에서 사용). 창이 열리지 않은 타패 뒤에도 chance 확률로 ms만큼 기다려
+   * "다음 쯔모까지 걸린 시간"으로 창 유무를 알 수 없게 한다. 기본 5% / 2000ms (약 20타패에 1회)
+   */
+  decoyDelay: { chance: number; ms: number };
 }
 
 export function makeConfig(players: 3 | 4 = 4, overrides: Partial<Omit<GameConfig, 'players'>> = {}): GameConfig {
@@ -39,6 +44,7 @@ export function makeConfig(players: 3 | 4 = 4, overrides: Partial<Omit<GameConfi
     abortiveDraws: true,
     tobi: true,
     agariYame: true,
+    decoyDelay: { chance: 0.05, ms: 2000 },
     ...overrides,
     rules: makeRules({ ...overrides.rules, players }),
   };
@@ -121,7 +127,8 @@ export interface DeadWall {
   ura: TileId[];
 }
 
-export type PendingKind = 'discard' | 'chankan' | 'ankan';
+/** discard = 타패, chankan = 가깡, ankan = 안깡(국사만), nuki = 삼마 북 뽑기 */
+export type PendingKind = 'discard' | 'chankan' | 'ankan' | 'nuki';
 
 export interface PendingCall {
   kind: PendingKind;
@@ -157,8 +164,8 @@ export interface RoundResult {
   deltas: number[];
   doraIndicators: TileId[];
   uraIndicators: TileId[];
-  /** 국 종료 시 전원 손패 (결과 화면용) */
-  hands: TileId[][];
+  /** 국 종료 시 공개 손패: 화료자·텐파이한 사람만, 나머지는 null */
+  hands: (TileId[] | null)[];
   renchan: boolean;
   gameOver: boolean;
 }

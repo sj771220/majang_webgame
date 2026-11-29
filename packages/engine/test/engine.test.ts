@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { kindOfId, makeRules, parseKinds } from '@riichi/rules';
 import {
   type Action, type GameState, type PlayerAction,
-  apply, autoAction, createGame, createRng, eventsFor, getView, legalActions, makeConfig, runDisconnected, seatsToAct,
+  apply, autoAction, createGame, createRng, decoyDelayMs, eventsFor, getView, legalActions, makeConfig, runDisconnected, seatsToAct,
 } from '../src/index.js';
 import { checkTileConservation, stackWall, totalPoints } from './helpers.js';
 
@@ -65,6 +65,8 @@ describe('화료', () => {
     expect(res.wins[0]!.score.yaku.map((y) => y.id)).toEqual(['renhou']);
     expect(res.deltas).toEqual([-32000, 32000, 0, 0]);
     expect(res.gameOver).toBe(true);
+    // 손패 공개는 화료자만 (화료패 포함 14장)
+    expect(res.hands.map((h) => h?.length ?? null)).toEqual([null, 14, null, null]);
     const end = apply(s2, { type: 'nextRound' }).state;
     expect(end.phase).toBe('gameEnd');
     expect(end.standings!.map((x) => x.seat)).toEqual([1, 2, 3, 0]);
@@ -95,6 +97,79 @@ describe('화료', () => {
     expect(s2.phase).toBe('turn');
     expect(s2.turn).toBe(1);
     expect(getView(s2, 1).self.furiten).toBe(true);
+  });
+});
+
+describe('삼마 북 뽑기', () => {
+  // 친(자리 0)이 북을 뽑으면 자리 1이 북 단기로 론할 수 있는 배치 (일기통관)
+  const NUKI_RON = { hands: ['1199m1199p5566s4z', '123p456p789p111s4z'], draws: '5z' };
+
+  it('뽑은 북으로 론: 창깡은 아님, 북은 화료자에게', () => {
+    const { state } = createGame({ config: makeConfig(3), seed: 'n', wall: stackWall(3, NUKI_RON) });
+    expect(legalActions(state, 0).some((a) => a.type === 'nuki')).toBe(true);
+    const s1 = apply(state, { type: 'nuki', seat: 0 }).state;
+    expect(s1.phase).toBe('call');
+    expect(legalActions(s1, 1).map((a) => a.type)).toEqual(['ron', 'pass']);
+    const s2 = apply(s1, { type: 'ron', seat: 1 }).state;
+    const win = s2.lastResult!.wins[0]!;
+    expect(win.from).toBe(0);
+    expect(kindOfId(win.winTile)).toBe(one('4z'));
+    expect(win.score.yaku.map((y) => y.id)).not.toContain('chankan');
+    expect(s2.players[0]!.nuki).toEqual([]);
+  });
+
+  it('론을 넘기면 동순 후리텐, 뽑은 사람은 영상패 쯔모', () => {
+    const { state } = createGame({ config: makeConfig(3), seed: 'n', wall: stackWall(3, NUKI_RON) });
+    const s1 = apply(state, { type: 'nuki', seat: 0 }).state;
+    const r = apply(s1, { type: 'pass', seat: 1 });
+    expect(r.state.phase).toBe('turn');
+    expect(r.state.turn).toBe(0);
+    expect(r.state.afterKan).toBe(true);
+    expect(r.events.some((e) => e.type === 'draw' && e.rinshan)).toBe(true);
+    expect(r.state.players[1]!.furitenTemp).toBe(true);
+    checkTileConservation(r.state);
+  });
+
+  it('북 뽑기 후 영상패로 화료하면 영상개화', () => {
+    // 친: 123 456 789p 11s 23s (1s·4s 대기). 첫 쯔모 5z 버림 → 두 사람 쯔모기리 → 북 쯔모 → 북 뽑기 → 영상패 4s
+    const wall = stackWall(3, { hands: ['123p456p789p11s23s'], draws: '5z6z7z4z', rinshan: '4s' });
+    let s = createGame({ config: makeConfig(3), seed: 'r', wall }).state;
+    s = apply(s, { type: 'discard', seat: 0, tile: findTile(s, 0, '5z') }).state;
+    for (let i = 0; i < 2; i++) s = apply(s, autoAction(s, seatsToAct(s)[0]!)!).state;
+    expect(s.turn).toBe(0);
+    s = apply(s, { type: 'nuki', seat: 0 }).state;
+    expect(kindOfId(s.players[0]!.drawn!)).toBe(one('4s'));
+    s = apply(s, { type: 'tsumo', seat: 0 }).state;
+    expect(s.lastResult!.wins[0]!.score.yaku.map((y) => y.id)).toContain('rinshan');
+    expect(s.lastResult!.wins[0]!.score.dora.nuki).toBe(1);
+  });
+});
+
+describe('선언 창 위장 지연', () => {
+  const always = () => 0; // 5% 안에 들어감
+  const never = () => 0.99;
+
+  it('창이 열리지 않은 타패 뒤에만 확률적으로 2초', () => {
+    const { state } = createGame({ config: makeConfig(4), seed: 'd', wall: stackWall(4, RON_SETUP) });
+    const quiet: Action = { type: 'discard', seat: 0, tile: findTile(state, 0, '6z') };
+    const next = apply(state, quiet).state;
+    expect(next.phase).toBe('turn');
+    expect(decoyDelayMs(state, quiet, next, always)).toBe(2000);
+    expect(decoyDelayMs(state, quiet, next, never)).toBe(0);
+    // 실제로 창이 열리면 위장 불필요
+    const loud: Action = { type: 'discard', seat: 0, tile: findTile(state, 0, '5s') };
+    const opened = apply(state, loud).state;
+    expect(opened.phase).toBe('call');
+    expect(decoyDelayMs(state, loud, opened, always)).toBe(0);
+  });
+
+  it('확률·시간은 설정으로 조절', () => {
+    const config = makeConfig(4, { decoyDelay: { chance: 0.5, ms: 1500 } });
+    const { state } = createGame({ config, seed: 'd', wall: stackWall(4, RON_SETUP) });
+    const quiet: Action = { type: 'discard', seat: 0, tile: findTile(state, 0, '6z') };
+    const next = apply(state, quiet).state;
+    expect(decoyDelayMs(state, quiet, next, () => 0.4)).toBe(1500);
+    expect(decoyDelayMs(state, quiet, next, () => 0.6)).toBe(0);
   });
 });
 
@@ -183,6 +258,8 @@ describe('접속 끊김 (공통 규칙 3)', () => {
       s = runDisconnected(s).state;
       expect(s.phase).toBe('roundEnd');
       expect(s.lastResult!.kind).not.toBe('win');
+      // 손패는 텐파이한 사람만 공개, 텐파이 없으면 아무도 공개하지 않음
+      s.lastResult!.hands.forEach((h, seat) => expect(h !== null).toBe(s.lastResult!.tenpai.includes(seat)));
       expect(s.lastResult!.deltas.reduce((a, b) => a + b, 0)).toBe(0);
       s = apply(s, { type: 'nextRound' }).state;
       rounds++;

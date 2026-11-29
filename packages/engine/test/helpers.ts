@@ -3,10 +3,14 @@ import { type GameState, wallTileIds } from '../src/index.js';
 
 /**
  * 테스트용 산패 쌓기.
- * hands[seat] = 13장 (mpsz, 생략하면 남은 패로 채움), draws = 배패 후 쯔모 순서, dora = 첫 도라 표시패.
+ * hands[seat] = 13장 (mpsz, 생략하면 남은 패로 채움), draws = 배패 후 쯔모 순서, dora = 첫 도라 표시패,
+ * rinshan = 영상패 순서 (깡·북 뽑기 때 꺼내는 패).
  * 적도라는 명시하지 않는 한 쓰지 않도록 일반 5를 먼저 고른다.
  */
-export function stackWall(players: 3 | 4, opts: { hands?: (string | undefined)[]; draws?: string; dora?: string }): TileId[] {
+export function stackWall(
+  players: 3 | 4,
+  opts: { hands?: (string | undefined)[]; draws?: string; dora?: string; rinshan?: string },
+): TileId[] {
   const unused = new Set(wallTileIds(players));
   const take = (k: number): TileId => {
     const cands = [...unused].filter((id) => kindOfId(id) === k).sort((a, b) => Number(isRedId(a)) - Number(isRedId(b)) || a - b);
@@ -21,6 +25,7 @@ export function stackWall(players: 3 | 4, opts: { hands?: (string | undefined)[]
   }
   const drawIds = parseKinds(opts.draws ?? '').map(take);
   const doraId = opts.dora ? take(parseKinds(opts.dora)[0]!) : undefined;
+  const rinshanIds = parseKinds(opts.rinshan ?? '').map(take);
   // 지정하지 않은 손패 채우기
   for (let seat = 0; seat < players; seat++) {
     while (handIds[seat]!.length < 13) {
@@ -30,7 +35,7 @@ export function stackWall(players: 3 | 4, opts: { hands?: (string | undefined)[]
     }
   }
   const rest = [...unused].sort((a, b) => a - b);
-  const dead = rest.splice(-13);
+  const dead = [...rinshanIds, ...rest.splice(-(13 - rinshanIds.length))];
   dead.splice(4, 0, doraId ?? rest.pop()!);
   if (dead.length !== 14) throw new Error('왕패 구성 오류');
   return [...handIds.flat(), ...drawIds, ...rest, ...dead];
