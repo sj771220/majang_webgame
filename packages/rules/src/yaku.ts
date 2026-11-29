@@ -97,16 +97,13 @@ function findYakuman(s: HandStructure, ctx: WinContext, rules: RuleConfig): Yaku
   if (localOn(rules, 'kaga') && tiles.every((k) => k < 9) && tiles.reduce((a, k) => a + k + 1, 0) === 100) {
     out.push(ykm('kaga', '카가백만석', 2));
   }
-  // 로컬: 대차륜/대수린/대죽림 (한 수트 연속 7종이 2장씩)
+  // 로컬: 대차륜/대수린/대죽림 (한 수트 2~8이 2장씩 = 청일색 탕야오 치또이)
   if (localOn(rules, 'daisharin') && tiles.length === 14) {
     const suit = suitIndex(tiles[0]!);
     if (suit < 3 && tiles.every((k) => suitIndex(k) === suit)) {
       const c = toCounts(tiles).slice(suit * 9, suit * 9 + 9);
-      for (let start = 0; start <= 2; start++) {
-        if (c.every((n, i) => n === (i >= start && i < start + 7 ? 2 : 0))) {
-          out.push(ykm('daisharin', DAISHARIN_NAMES[suit]!, 1));
-          break;
-        }
+      if (c.every((n, i) => n === (i >= 1 && i <= 7 ? 2 : 0))) {
+        out.push(ykm('daisharin', DAISHARIN_NAMES[suit]!, 1));
       }
     }
   }

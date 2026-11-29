@@ -340,8 +340,16 @@ describe('로컬 역', () => {
   it('대차륜 / 대죽림 / 대수린', () => {
     const p = score(ctx('2233445566778p', '8p'));
     expect(p.yaku).toEqual([{ id: 'daisharin', name: '대차륜', han: 0, yakuman: 1 }]);
-    expect(score(ctx('1122334455667s', '7s')).yaku[0]!.name).toBe('대죽림');
-    expect(score(ctx('3344556677889m', '9m')).yaku[0]!.name).toBe('대수린');
+    expect(score(ctx('2233445566778s', '8s')).yaku[0]!.name).toBe('대죽림');
+    expect(score(ctx('2233445566778m', '8m')).yaku[0]!.name).toBe('대수린');
+  });
+
+  it('대차륜은 2~8만: 1~7, 3~9 치또이는 역만 아님', () => {
+    for (const [hand, win] of [['1122334455667s', '7s'], ['3344556677889m', '9m']] as const) {
+      const r = score(ctx(hand, win));
+      expect(r.yakumanMultiplier).toBe(0);
+      expect(ids(r)).toContain('chinitsu');
+    }
   });
 });
 
@@ -371,6 +379,28 @@ describe('역만 텐파이 판정 (연출)', () => {
 
   it('일반 텐파이 → 없음', () => {
     expect(tp('234567m234p67s88s').status).toBe('none');
+  });
+
+  it('헤아림 역만: 확정된 판수(리치·공개 도라)로 13판 이상이면 준비', () => {
+    // 123 456 789p 11p 23p (1p·4p 대기): 청일색 + 일기통관 + 리치 + 핑후 ...
+    const hand = k('123456789p11p23p');
+    const base = { hand, melds: [], seatWind: SOUTH, roundWind: EAST };
+    expect(yakumanTenpai(base).status).toBe('none');
+    expect(yakumanTenpai({ ...base, riichi: 'riichi' }).status).toBe('none');
+    // 도라 표시패 9p → 도라 1p (손에 3장)
+    const r = yakumanTenpai({ ...base, riichi: 'riichi', doraIndicators: [one('9p')] });
+    expect(r.status).toBe('possible');
+    expect(r.waits.some((w) => w.kazoe && w.yakuman.includes('kazoe'))).toBe(true);
+  });
+
+  it('헤아림만으로는 확정이 되지 않음 (전 대기 헤아림이어도 준비)', () => {
+    const hand = k('123456789p11p23p');
+    const r = yakumanTenpai({
+      hand, melds: [], seatWind: SOUTH, roundWind: EAST, riichi: 'riichi',
+      doraIndicators: [one('9p'), one('9p'), one('9p')],
+    });
+    expect(r.waits.every((w) => (w.tsumo ?? 0) > 0 && (w.ron ?? 0) > 0)).toBe(true);
+    expect(r.status).toBe('possible');
   });
 });
 

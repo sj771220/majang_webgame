@@ -62,7 +62,7 @@ export interface WinContext {
  * - chousangen      초삼원: 삼원패 3종 모두 깡 (더블 역만, 대삼원 대체)
  * - heiiisou        흑일색: 2·4·8통과 풍패만 (역만)
  * - kaga            카가백만석: 만수만으로 숫자 합 정확히 100, 깡은 4장 (더블 역만)
- * - daisharin       대차륜(통)/대수린(만)/대죽림(삭): 한 수트 연속 7종 치또이 (역만)
+ * - daisharin       대차륜(통)/대수린(만)/대죽림(삭): 한 수트 2~8 치또이 = 청일색 탕야오 치또이 (역만)
  */
 export type LocalYakuId =
   | 'daichisei'
