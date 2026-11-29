@@ -418,4 +418,12 @@ describe('삼마', () => {
     const r = score(ctx('123m456p789s13s99m', '2s', { riichi: 'riichi', nukiCount: 2, doraIndicators: [WEST] }), {}, sanma);
     expect(r.dora).toEqual({ dora: 2, ura: 0, red: 0, nuki: 2 });
   });
+  it('북 도라 중복: 표시패 서 2장 + 뒷도라 서 1장이면 북 1장당 3판 추가', () => {
+    const r = score(
+      ctx('123m456p789s13s99m', '2s', { riichi: 'riichi', nukiCount: 2, doraIndicators: [WEST, WEST], uraIndicators: [WEST] }),
+      {}, sanma,
+    );
+    expect(r.dora).toEqual({ dora: 4, ura: 2, red: 0, nuki: 2 });
+    expect(r.han).toBe(1 + 4 + 2 + 2); // 리치 + 도라 + 뒷도라 + 북
+  });
 });
