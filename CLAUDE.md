@@ -54,6 +54,13 @@
 - 사마(4인)를 먼저 완성하고 삼마(3인)는 룰 설정 분기로 추가한다.
 - 그래픽은 오리지널 또는 자유 라이선스 리소스만 사용한다.
 
+## 그래픽 리소스
+
+- 패 이미지: [FluffyStuff/riichi-mahjong-tiles](https://github.com/FluffyStuff/riichi-mahjong-tiles) (퍼블릭 도메인, CC0).
+  - 일반(Regular)/블랙(Black) 두 스타일을 **사용자 옵션**으로 선택한다.
+  - 원본 300×400(3:4) SVG. 패 바탕 `Front.svg` 위에 문양 SVG(`Man1`~`Man9`, `Pin*`, `Sou*`, `Ton`/`Nan`/`Shaa`/`Pei`, `Haku`/`Hatsu`/`Chun`, 적5 `*5-Dora`)를 겹치는 구조, 뒷면 `Back.svg`.
+  - 커스텀 시 300×400 캔버스 SVG로 작업. PNG가 필요하면 손패용 120×160, 버림패·울기용 72×96(표시 크기의 2배). 3:4 비율 유지, 회전은 코드로 처리.
+
 ## 개발
 
 - pnpm 워크스페이스, TypeScript(strict), vitest.
