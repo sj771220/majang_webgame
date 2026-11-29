@@ -445,8 +445,14 @@ function openCallWindow(
 ): void {
   const options: PendingCall['options'] = {};
   for (let seat = 0; seat < s.config.players; seat++) {
-    if (seat === from || !s.players[seat]!.connected) continue; // 접속이 끊긴 사람은 울기·론 없음
+    if (seat === from) continue;
     const opts = computeCallOptions(s, kind, from, tile, seat);
+    if (!s.players[seat]!.connected) {
+      // 접속이 끊긴 사람은 울기·론 없음. 다만 론할 수 있었던 패를 놓친 것이므로
+      // 시간 초과로 패스한 경우와 똑같이 후리텐을 적용한다.
+      if (opts.some((a) => a.type === 'ron')) markMissedRon(s.players[seat]!);
+      continue;
+    }
     if (opts.length) options[seat] = [...opts, { type: 'pass', seat }];
   }
   if (Object.keys(options).length === 0) {
@@ -456,6 +462,17 @@ function openCallWindow(
   }
   s.pending = { kind, from, tile, options, responses: {}, ...(kan ? { kan } : {}) };
   s.phase = 'call';
+}
+
+/** 론을 놓친 사람은 동순 후리텐, 리치 중이면 영구 후리텐 */
+function markMissedRon(p: PlayerState): void {
+  p.furitenTemp = true;
+  if (p.riichi !== 'none') p.furitenRiichi = true;
+}
+
+/** 사개깡: 깡 4회가 2명 이상에게서 나옴 (도중 유국 설정이 켜져 있을 때) */
+function isSuukaikan(s: GameState): boolean {
+  return s.config.abortiveDraws && s.kanSeats.length === 4 && new Set(s.kanSeats).size > 1;
 }
 
 function seatsFrom(s: GameState, from: Seat): Seat[] {
@@ -470,14 +487,9 @@ function resolveCall(s: GameState, ev: Events): void {
   const order = seatsFrom(s, pend.from);
   const resp = (seat: Seat) => pend.responses[seat]?.type;
 
-  // 론을 놓친 사람은 동순 후리텐, 리치 중이면 영구 후리텐
   for (const seat of order) {
     const hadRon = pend.options[seat]?.some((a) => a.type === 'ron');
-    if (hadRon && resp(seat) !== 'ron') {
-      const p = s.players[seat]!;
-      p.furitenTemp = true;
-      if (p.riichi !== 'none') p.furitenRiichi = true;
-    }
+    if (hadRon && resp(seat) !== 'ron') markMissedRon(s.players[seat]!);
   }
 
   const rons = order.filter((seat) => resp(seat) === 'ron');
@@ -495,6 +507,11 @@ function resolveCall(s: GameState, ev: Events): void {
     order.find((seat) => resp(seat) === 'pon' || resp(seat) === 'daiminkan') ?? order.find((seat) => resp(seat) === 'chi');
   if (caller === undefined) {
     afterDiscardPassed(s, ev, pend.from);
+    return;
+  }
+  // 4번째 깡 뒤 타패가 론 없이 지나가면 사개깡 유국 — 울어도 마찬가지
+  if (isSuukaikan(s)) {
+    endRound(s, ev, { kind: 'abortive', abortReason: 'suukaikan', deltas: zeros(s), renchan: true });
     return;
   }
   doCall(s, ev, caller, pend.responses[caller]!, pend);
@@ -558,7 +575,7 @@ function afterDiscardPassed(s: GameState, ev: Events, from: Seat): void {
     ) {
       reason = 'suufon';
     }
-    if (s.kanSeats.length === 4 && new Set(s.kanSeats).size > 1) reason = 'suukaikan';
+    if (isSuukaikan(s)) reason = 'suukaikan';
     if (reason) {
       endRound(s, ev, { kind: 'abortive', abortReason: reason, deltas: zeros(s), renchan: true });
       return;

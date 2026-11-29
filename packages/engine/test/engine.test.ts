@@ -98,6 +98,24 @@ describe('화료', () => {
   });
 });
 
+describe('도중 유국', () => {
+  it('사개깡: 4번째 깡 뒤 타패를 울어도 유국', () => {
+    const { state } = createGame({ config: makeConfig(4), seed: 'x', wall: stackWall(4, RON_SETUP) });
+    const s1 = apply(state, { type: 'discard', seat: 0, tile: findTile(state, 0, '5s') }).state;
+    // 깡 4회(2명 이상)가 이미 나온 상황을 가정
+    const forced = structuredClone(s1);
+    forced.kanSeats = [0, 2, 3, 0];
+    const chi = legalActions(forced, 1).find((a) => a.type === 'chi')!;
+    const r = apply(forced, chi).state;
+    expect(r.phase).toBe('roundEnd');
+    expect(r.lastResult!.abortReason).toBe('suukaikan');
+    // 한 사람이 4번 깡한 경우는 유국 아님 (스깡쯔 가능)
+    const single = structuredClone(s1);
+    single.kanSeats = [2, 2, 2, 2];
+    expect(apply(single, legalActions(single, 1).find((a) => a.type === 'chi')!).state.phase).toBe('turn');
+  });
+});
+
 describe('리치', () => {
   it('첫 타패 리치는 더블 리치, 통과하면 1000점 공탁 + 일발', () => {
     const wall = stackWall(4, {
@@ -139,6 +157,8 @@ describe('접속 끊김 (공통 규칙 3)', () => {
     s = apply(s, { type: 'discard', seat: 0, tile: findTile(s, 0, '5s') }).state;
     expect(s.phase).toBe('turn');
     expect(s.turn).toBe(1);
+    // 론할 수 있던 패를 놓쳤으므로 시간 초과 패스와 똑같이 동순 후리텐
+    expect(s.players[1]!.furitenTemp).toBe(true);
   });
 
   it('끊긴 사람 차례는 쯔모기리로 자동 진행, 화료하지 않음', () => {
@@ -194,6 +214,21 @@ describe('시점 / 이벤트', () => {
     expect(forOther).not.toHaveProperty('tile');
     const forSelf = eventsFor(events, 0).find((e) => e.type === 'draw')!;
     expect(forSelf).toHaveProperty('tile');
+  });
+
+  it('선언 창은 선택지가 있는 사람에게만 보이고, 나머지는 대기 상태로 보임', () => {
+    const { state } = createGame({ config: makeConfig(4), seed: 'x', wall: stackWall(4, RON_SETUP) });
+    const s1 = apply(state, { type: 'discard', seat: 0, tile: findTile(state, 0, '5s') }).state;
+    expect(s1.phase).toBe('call');
+    const holder = getView(s1, 1);
+    expect(holder.phase).toBe('call');
+    expect(holder.pending).toEqual({ from: 0, tile: findTile(state, 0, '5s'), kind: 'discard' });
+    for (const seat of [0, 2, 3]) {
+      const v = getView(s1, seat);
+      expect(v.phase).toBe('waiting');
+      expect(v.pending).toBeNull();
+      expect(v.turn).toBe(0);
+    }
   });
 
   it('역만 텐파이 연출은 본인에게만', () => {
@@ -254,11 +289,16 @@ function playRandomGame(players: 3 | 4, seed: string) {
   return { s, kinds };
 }
 
+// 판 수·시드는 환경변수로 늘릴 수 있다: FUZZ_GAMES=200 FUZZ_SEED=run2- pnpm test
+const FUZZ_GAMES = Number(process.env.FUZZ_GAMES ?? 12);
+const FUZZ_SEED = process.env.FUZZ_SEED ?? '';
+const FUZZ_TIMEOUT = Math.max(120000, FUZZ_GAMES * 2000);
+
 describe('무작위 대국', () => {
   it('4인 반장전 여러 판: 패 보존·점수 보존·정상 종료', () => {
     const kinds = new Set<string>();
-    for (let g = 0; g < 12; g++) {
-      const r = playRandomGame(4, `four-${g}`);
+    for (let g = 0; g < FUZZ_GAMES; g++) {
+      const r = playRandomGame(4, `${FUZZ_SEED}four-${g}`);
       r.kinds.forEach((k) => kinds.add(k));
       expect(r.s.standings).toHaveLength(4);
     }
@@ -266,15 +306,15 @@ describe('무작위 대국', () => {
     for (const k of ['win', 'exhaustive', 'event:call', 'event:kan', 'event:doraReveal', 'event:riichiEstablished']) {
       expect(kinds, k).toContain(k);
     }
-  }, 120000);
+  }, FUZZ_TIMEOUT);
 
   it('3인 반장전 여러 판', () => {
-    for (let g = 0; g < 12; g++) {
-      const r = playRandomGame(3, `three-${g}`);
+    for (let g = 0; g < FUZZ_GAMES; g++) {
+      const r = playRandomGame(3, `${FUZZ_SEED}three-${g}`);
       expect(r.s.standings).toHaveLength(3);
       expect(r.s.standings!.reduce((a, x) => a + x.score, 0)).toBe(105000);
     }
-  }, 120000);
+  }, FUZZ_TIMEOUT);
 
   it('같은 시드 + 같은 행동이면 같은 결과 (결정적)', () => {
     const a = playRandomGame(4, 'det').s;

@@ -34,7 +34,11 @@ const Ctx = createContext<TileSettingsValue | null>(null);
 export function TileSettingsProvider({ children, options = CUSTOM_TILE_OPTIONS }: { children: ReactNode; options?: readonly CustomTileOption[] }) {
   const [settings, setSettings] = useState<TileSettings>(() => load(options));
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    } catch {
+      // 저장소가 막힌 환경(사생활 보호 모드 등): 이번 세션 동안만 유지
+    }
   }, [settings]);
 
   const setTheme = useCallback((theme: TileTheme) => setSettings((s) => ({ ...s, theme })), []);

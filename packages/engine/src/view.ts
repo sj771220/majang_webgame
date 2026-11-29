@@ -30,9 +30,15 @@ export interface SelfInfo {
   yakumanStatus: YakumanTenpaiStatus;
 }
 
+/**
+ * 화면용 진행 단계. 선언 창이 열려도 선택지가 없는 사람에게는 'waiting'으로 보인다
+ * (창이 열렸다는 사실 자체가 "누군가 울기·론 가능"이라는 정보이므로 숨긴다).
+ */
+export type ViewPhase = Phase | 'waiting';
+
 export interface GameView {
   seat: Seat;
-  phase: Phase;
+  phase: ViewPhase;
   roundWind: number;
   dealer: Seat;
   honba: number;
@@ -51,16 +57,19 @@ export interface GameView {
 
 export function getView(s: GameState, seat: Seat): GameView {
   const me = s.players[seat]!;
+  const inWindow = s.phase === 'call' && s.pending !== null && s.pending.options[seat] !== undefined;
+  const hidden = s.phase === 'call' && !inWindow;
   return {
     seat,
-    phase: s.phase,
+    phase: hidden ? 'waiting' : s.phase,
     roundWind: s.roundWind,
     dealer: s.dealer,
     honba: s.honba,
     kyoutaku: s.kyoutaku,
     wallCount: s.wall.length,
     doraIndicators: visibleDora(s),
-    turn: s.turn,
+    // 숨김 상태에서는 타패(깡)한 사람이 아직 행동 중인 것처럼 보인다
+    turn: hidden ? s.pending!.from : s.turn,
     players: s.players.map((p, i) => ({
       seat: i,
       score: p.score,
@@ -78,7 +87,7 @@ export function getView(s: GameState, seat: Seat): GameView {
       furiten: isFuriten(me),
       yakumanStatus: me.yakumanStatus,
     },
-    pending: s.phase === 'call' && s.pending ? { from: s.pending.from, tile: s.pending.tile, kind: s.pending.kind } : null,
+    pending: inWindow ? { from: s.pending!.from, tile: s.pending!.tile, kind: s.pending!.kind } : null,
     legal: legalActions(s, seat),
     lastResult: s.lastResult ? structuredClone(s.lastResult) : null,
     standings: s.standings ? structuredClone(s.standings) : null,
