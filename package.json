@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc -p packages/rules && tsc -p packages/engine"
+    "typecheck": "tsc -p packages/rules && tsc -p packages/engine && tsc -p packages/client",
+    "dev": "pnpm --filter @riichi/client dev"
   },
   "devDependencies": {
     "typescript": "^5.6.0",

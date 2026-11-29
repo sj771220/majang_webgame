@@ -60,6 +60,10 @@
   - 일반(Regular)/블랙(Black) 두 스타일을 **사용자 옵션**으로 선택한다.
   - 원본 300×400(3:4) SVG. 패 바탕 `Front.svg` 위에 문양 SVG(`Man1`~`Man9`, `Pin*`, `Sou*`, `Ton`/`Nan`/`Shaa`/`Pei`, `Haku`/`Hatsu`/`Chun`, 적5 `*5-Dora`)를 겹치는 구조, 뒷면 `Back.svg`.
   - 커스텀 시 300×400 캔버스 SVG로 작업. PNG가 필요하면 손패용 120×160, 버림패·울기용 72×96(표시 크기의 2배). 3:4 비율 유지, 회전은 코드로 처리.
+- **패 커스텀 옵션 (나중에 추가, 지금은 구조만)**: 제작자가 특정 패의 대체 이미지를 프로젝트에 내장해 두면, 사용자가 설정에서 그 대체 옵션을 켜고 끈다.
+  - 패 이미지는 반드시 `resolveTileImage`(packages/client/src/tiles)를 거쳐서 얻는다. 화면 코드가 이미지 경로를 직접 만들지 않는다.
+  - 대체 옵션은 `packages/client/src/tiles/customOptions.ts`에 등록하고, 이미지는 `packages/client/public/tiles/custom/`에 둔다.
+  - 우선순위: 켜진 커스텀 옵션(나중에 등록된 것 우선) > 기본 테마(일반/블랙). 문양만 바꾸는 방식과 패 전체를 바꾸는 방식 둘 다 지원.
 
 ## 개발
 
