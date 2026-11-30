@@ -9,11 +9,15 @@ export function json(data: unknown, status = 200, headers: HeadersInit = {}): Re
 
 export const error = (status: number, code: string, message: string): Response => json({ error: code, message }, status);
 
-/** 상태를 바꾸는 요청·WebSocket 업그레이드는 허용된 Origin에서만 (CSRF·교차 사이트 WebSocket 방지) */
+/**
+ * 상태를 바꾸는 요청·WebSocket 업그레이드는 허용된 Origin에서만 (CSRF·교차 사이트 WebSocket 방지).
+ * 배포 환경은 Worker가 화면도 함께 제공하므로 같은 출처면 허용, 그 외에는 ALLOWED_ORIGINS 목록(개발용·추가 도메인).
+ */
 export function originAllowed(req: Request, env: Env): boolean {
   const origin = req.headers.get('origin');
   if (!origin) return false;
-  return env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).includes(origin);
+  if (origin === new URL(req.url).origin) return true;
+  return env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean).includes(origin);
 }
 
 export async function readJson<T>(req: Request): Promise<T | null> {

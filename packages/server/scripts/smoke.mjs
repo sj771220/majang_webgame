@@ -90,7 +90,9 @@ async function main() {
   check(up2.data?.avatarUrl !== up1.data.avatarUrl && (await fetch(BASE + up1.data.avatarUrl)).status === 404, '사진 교체 시 새 주소, 예전 사진 삭제');
   const del = await fetch(BASE + '/api/me/avatar', { method: 'DELETE', headers: { cookie: users[1].cookie, origin: ORIGIN } });
   check(del.status === 200 && (await api('/api/me', { cookie: users[1].cookie })).data?.user?.avatarUrl === null, '사진 없는 계정 삭제 요청도 정상');
-  check((await fetch(BASE + '/api/avatars/../../etc/passwd')).status === 404, '잘못된 사진 키 거부');
+  const badKeys = ['not-a-key.webp', '%2e%2e%2f%2e%2e%2fsecret', 'x/../../y.png'];
+  const badStatuses = await Promise.all(badKeys.map(async (k) => (await fetch(BASE + '/api/avatars/' + k)).status));
+  check(badStatuses.every((s) => s === 404), '잘못된 사진 키 거부');
 
   // --- 방 ---
   const room = await api('/api/rooms', { method: 'POST', body: { mode: 4 }, cookie: users[0].cookie });

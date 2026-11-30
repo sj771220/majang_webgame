@@ -1,12 +1,17 @@
-# 리치 마작 서버 (docs/server-spec.md)
-name = "riichi-server"
+# 리치 마작 서버 (docs/server-spec.md, 배포 방법은 docs/deploy.md)
+#
+# - 기본(최상위) 설정 = 로컬 개발용: `pnpm dev:server`. 화면은 Vite 개발 서버(5173)가 /api를 이쪽으로 프록시.
+# - [env.dev] / [env.production] = 배포용: Worker가 클라이언트 빌드(packages/client/dist)까지 함께 제공해 한 주소(같은 출처)로 동작.
+#   database_id 는 `wrangler d1 create` 결과로 채운다.
+
+name = "riichi-local"
 main = "src/worker.ts"
 compatibility_date = "2026-11-01"
 
 [vars]
-# 상태를 바꾸는 요청·WebSocket 업그레이드를 허용할 Origin (쉼표 구분)
+# 같은 출처는 항상 허용. 그 외 허용할 Origin (쉼표 구분)
 ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:8787"
-# 로컬(http)에서는 Secure 쿠키를 끌 수 있게 (배포 환경은 "true")
+# 로컬(http)에서는 Secure 쿠키를 끈다
 COOKIE_SECURE = "false"
 
 [[durable_objects.bindings]]
@@ -24,11 +29,86 @@ new_sqlite_classes = ["RoomDO", "CryptoDO"]
 
 [[d1_databases]]
 binding = "DB"
-database_name = "riichi"
-# 로컬 개발용 자리표시자. 배포 시 `wrangler d1 create riichi`로 만든 ID로 교체
+database_name = "riichi-local"
 database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"
 
 [[r2_buckets]]
+binding = "AVATARS"
+bucket_name = "riichi-avatars-local"
+
+# ---------------------------------------------------------------------------
+# 배포: 개발용 (riichi-dev.<계정 서브도메인>.workers.dev)
+# ---------------------------------------------------------------------------
+[env.dev]
+name = "riichi-dev"
+
+[env.dev.vars]
+ALLOWED_ORIGINS = ""
+COOKIE_SECURE = "true"
+
+[env.dev.assets]
+directory = "../client/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+[[env.dev.durable_objects.bindings]]
+name = "ROOM"
+class_name = "RoomDO"
+
+[[env.dev.durable_objects.bindings]]
+name = "CRYPTO"
+class_name = "CryptoDO"
+
+[[env.dev.migrations]]
+tag = "v1"
+new_sqlite_classes = ["RoomDO", "CryptoDO"]
+
+[[env.dev.d1_databases]]
+binding = "DB"
+database_name = "riichi-dev"
+database_id = "REPLACE_WITH_DEV_D1_ID"
+migrations_dir = "migrations"
+
+[[env.dev.r2_buckets]]
+binding = "AVATARS"
+bucket_name = "riichi-avatars-dev"
+
+# ---------------------------------------------------------------------------
+# 배포: 실서비스 (riichi.<계정 서브도메인>.workers.dev 또는 개인 도메인)
+# ---------------------------------------------------------------------------
+[env.production]
+name = "riichi"
+
+[env.production.vars]
+ALLOWED_ORIGINS = ""
+COOKIE_SECURE = "true"
+
+[env.production.assets]
+directory = "../client/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+[[env.production.durable_objects.bindings]]
+name = "ROOM"
+class_name = "RoomDO"
+
+[[env.production.durable_objects.bindings]]
+name = "CRYPTO"
+class_name = "CryptoDO"
+
+[[env.production.migrations]]
+tag = "v1"
+new_sqlite_classes = ["RoomDO", "CryptoDO"]
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "riichi"
+database_id = "REPLACE_WITH_PROD_D1_ID"
+migrations_dir = "migrations"
+
+[[env.production.r2_buckets]]
 binding = "AVATARS"
 bucket_name = "riichi-avatars"

@@ -61,3 +61,14 @@ node packages/server/scripts/smoke.mjs          # 다른 터미널에서, 19항�
 - Vite 개발 서버에 `/api` → `127.0.0.1:8787` 프록시 추가(WebSocket 포함). 개발 중 클라이언트와 서버가 같은 출처가 된다.
 - 검증: 테스트 146개, 스모크 30항목(SVG·형식 위장·200KB 초과 거부, 교체 시 예전 사진 삭제, 대기실 사진 주소 포함), 브라우저에서 가로 사진 가운데 자르기 → 256 WebP → 프록시 경유 업로드·표시 확인.
 - 주의: 이번에 `pnpm test` 결과를 "Tests N passed"만 보고 넘어가다가, Cloudflare 전용 모듈을 불러오는 테스트 파일 하나가 **로드 실패로 빠진 것**을 놓칠 뻔했다. 결과 확인 시 `Test Files` 줄의 실패 수도 함께 볼 것.
+
+## 추가 — 배포 준비 (같은 날 이어서)
+
+- **Worker 하나가 화면 + API를 한 주소로 제공**(Workers 정적 리소스)으로 스펙 변경. Pages를 따로 쓰면 출처가 달라 로그인 쿠키가 전달되지 않기 때문.
+  - `originAllowed`: 같은 출처는 항상 허용, 그 외는 `ALLOWED_ORIGINS`.
+- `wrangler.toml`: 최상위 = 로컬 개발(`riichi-local`), `[env.dev]`(`riichi-dev`), `[env.production]`(`riichi`). 배포 환경은 `COOKIE_SECURE=true`, 클라이언트 빌드(`packages/client/dist`)를 정적 리소스로, `/api/*`만 Worker 코드, 나머지는 SPA(`/r/...` → index.html).
+- 루트 스크립트: `pnpm build`, `pnpm deploy:dev`, `pnpm deploy:prod`.
+- `.github/workflows/ci-deploy.yml`: 모든 push·PR에 타입 체크·테스트·빌드, `CF_AUTO_DEPLOY_DEV=true`면 master push 후 dev 자동 배포, 수동 실행으로 production.
+- `docs/deploy.md`: 처음 자원 만들기(D1·R2), 배포, Actions 토큰·Secrets 설정, 문제 해결.
+- 검증: dev/production `--dry-run` 묶음 정상(압축 약 148KB), dev 설정 그대로 로컬 실행 시 화면·SPA 경로·패 이미지 제공 + 같은 출처 스모크 30항목 통과.
+- **남은 것(제작자 계정 필요)**: `npx wrangler login` → `wrangler d1 create riichi-dev`/`riichi` → `database_id`를 `wrangler.toml`에 반영 → R2 버킷 2개 생성 → `pnpm deploy:dev` → dev 스모크. Actions 자동 배포는 API 토큰·Secrets 설정 후.

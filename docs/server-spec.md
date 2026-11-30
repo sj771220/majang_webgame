@@ -12,7 +12,7 @@
 ## 2. 구성
 
 ```
-브라우저 (React, Cloudflare Pages)
+브라우저 (React — 빌드 결과를 Worker가 정적 리소스로 함께 제공)
    │  HTTPS (로그인·방 생성·전적 조회·사진 업로드)
    │  WebSocket (방 입장 후 게임 진행)
    ▼
@@ -24,7 +24,7 @@ Worker  (API 라우팅, 인증, 정적 리소스 제외)
 
 | 구성 요소 | 용도 | 비고 |
 |---|---|---|
-| Cloudflare Pages | 클라이언트 정적 배포 | 정적 리소스 요청 무료·무제한. 패 이미지(제작자 내장)도 여기서 제공 |
+| Workers 정적 리소스 | 클라이언트 정적 배포 (Worker가 화면과 API를 한 주소로 제공) | 정적 리소스 요청 무료·무제한. 패 이미지(제작자 내장)도 여기서 제공. (변경: Pages를 따로 쓰면 출처가 달라 로그인 쿠키가 전달되지 않음 — docs/deploy.md) |
 | Worker | HTTP API, WebSocket 업그레이드를 RoomDO로 넘김 | 무료 플랜은 호출당 CPU 10ms — 엔진·무거운 계산은 Worker에서 하지 않는다 |
 | RoomDO | 방 상태, 엔진 `apply`, 타이머, 브로드캐스트 | 요청당 CPU 30초. 같은 방 처리가 한 곳에서 순서대로 실행됨 |
 | D1 | users, sessions, games, 통계 | SQLite. 인덱스 갱신도 쓰기 행으로 계산됨 |
@@ -225,7 +225,7 @@ yaku_stats   (user_id, mode, yaku_id, count, PRIMARY KEY(user_id, mode, yaku_id)
 | 4 | RoomDO: 대기실 → 진행 → 행동 기록·복구 → 타이머(20초/5초) → 끊김 자동 진행 → 위장 지연 → 국 결과 15초/전원 확인 | 완료 | `src/room/core.ts`, `src/room/do.ts` |
 | 5 | 게임 종료 기록(D1 batch)·전적 조회 API | 완료 (API만, 화면 없음) | `src/db.ts`, `src/room/stats.ts` |
 | 6 | 프로필 사진(R2): 업로드·검사·제공·삭제, 클라이언트 자르기·기본 아이콘 | 완료 | `src/avatar.ts`, `packages/client/src/avatar` |
-| 7 | 배포 파이프라인(dev/prod) | 미착수 (Cloudflare 계정 필요) | — |
+| 7 | 배포 파이프라인(dev/prod) | 설정·워크플로·가이드 완료, 클라우드 자원 생성·첫 배포는 Cloudflare 로그인 후 | `wrangler.toml`, `.github/workflows/ci-deploy.yml`, `docs/deploy.md` |
 
 - 13장 "결정 필요" 1~4번은 제안값대로 구현됨: 처음 쓰는 ID → `no_user` 응답(가입 화면), 대기실 방장 이탈 시 다음 참가자, 국 결과는 전원 확인 또는 15초, 설정 저장은 아직 클라이언트(localStorage) — `users.settings_json` 컬럼만 준비.
 - 검증: 단위 테스트(`packages/server/test`), 로컬 런타임 스모크 테스트 30항목(프로필 사진 포함)(`node packages/server/scripts/smoke.mjs`), 서버 강제 재시작 후 진행 중 게임 복구(같은 자리 복귀) 확인.
