@@ -68,7 +68,7 @@ new_sqlite_classes = ["RoomDO", "CryptoDO"]
 [[env.dev.d1_databases]]
 binding = "DB"
 database_name = "riichi-dev"
-database_id = "REPLACE_WITH_DEV_D1_ID"
+database_id = "ad13f7b8-ae56-4ab2-a062-e483e85f1500"
 migrations_dir = "migrations"
 
 [[env.dev.r2_buckets]]
@@ -106,7 +106,7 @@ new_sqlite_classes = ["RoomDO", "CryptoDO"]
 [[env.production.d1_databases]]
 binding = "DB"
 database_name = "riichi"
-database_id = "REPLACE_WITH_PROD_D1_ID"
+database_id = "edd01803-fa42-4532-9e08-c052d33a7d10"
 migrations_dir = "migrations"
 
 [[env.production.r2_buckets]]
