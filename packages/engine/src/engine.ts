@@ -156,7 +156,8 @@ export function legalActions(s: GameState, seat: Seat): PlayerAction[] {
   if (s.turnKind !== 'draw') return out;
 
   // 리치 선언 타패
-  if (!inRiichi && isMenzenPlayer(p) && p.score >= 1000 && s.wall.length >= 4) {
+  // 리치 후 자기 쯔모가 한 번은 더 와야 함: 산패가 인원수(4인 4장 / 3인 3장) 이상
+  if (!inRiichi && isMenzenPlayer(p) && p.score >= 1000 && s.wall.length >= s.config.players) {
     const okByKind = new Map<TileKind, boolean>();
     for (const tile of p.hand) {
       const k = kindOfId(tile);
@@ -456,6 +457,11 @@ function openCallWindow(
   for (let seat = 0; seat < s.config.players; seat++) {
     if (seat === from) continue;
     const opts = computeCallOptions(s, kind, from, tile, seat);
+    // 형태상 대기패인데 역이 없어(또는 이미 후리텐이라) 론 선택지가 없으면 동순 후리텐만 적용.
+    // 리치 중에는 항상 역이 있으므로 영구 후리텐과는 무관. 안깡(국사만 창깡)은 제외.
+    if (kind !== 'ankan' && !opts.some((a) => a.type === 'ron') && playerWaits(s.players[seat]!).includes(kindOfId(tile))) {
+      s.players[seat]!.furitenTemp = true;
+    }
     if (!s.players[seat]!.connected) {
       // 접속이 끊긴 사람은 울기·론 없음. 다만 론할 수 있었던 패를 놓친 것이므로
       // 시간 초과로 패스한 경우와 똑같이 후리텐을 적용한다.

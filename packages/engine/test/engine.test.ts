@@ -459,3 +459,62 @@ describe('무작위 대국', () => {
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
   }, 60000);
 });
+
+describe('2026-11-30 검토 반영', () => {
+  it('사가리치: 4번째가 더블 리치여도 통과하면 유국 (리치 중인 사람은 울 수 없어 선언패는 론·통과만 가능)', () => {
+    const wall = stackWall(4, {
+      hands: ['234567m234p67s88s', '123m456m789m55p66p', '123s456s789s33p44p', '111p999p111s999s5z'],
+      draws: '6z7z6z7z',
+    });
+    let s = createGame({ config: makeConfig(4), seed: 'x', wall }).state;
+    for (let seat = 0; seat < 4; seat++) {
+      const drawn = s.players[seat]!.drawn!;
+      const riichi = legalActions(s, seat).find((a) => a.type === 'discard' && a.riichi && a.tile === drawn);
+      expect(riichi).toBeDefined();
+      s = apply(s, riichi!).state;
+      if (seat < 3) expect(s.phase).toBe('turn');
+    }
+    expect(s.players.map((p) => p.riichi)).toEqual(['double', 'double', 'double', 'double']);
+    expect(s.phase).toBe('roundEnd');
+    expect(s.lastResult!.abortReason).toBe('suucha');
+    expect(totalPoints(s)).toBe(100000);
+  });
+
+  it('리치 가능 산패 수: 4인 4장 이상, 3인 3장 이상', () => {
+    const wall4 = stackWall(4, {
+      hands: ['234567m234p67s88s', '1119m19p19s1234z5s', '2233m4466p2233s7z', '5577m3377p4477s7z'],
+      draws: '6z',
+    });
+    const s4 = createGame({ config: makeConfig(4), seed: 'x', wall: wall4 }).state;
+    const canRiichi = (st: GameState, left: number) => {
+      const f = structuredClone(st);
+      f.wall = f.wall.slice(0, left);
+      return legalActions(f, f.turn).some((a) => a.type === 'discard' && a.riichi);
+    };
+    expect(canRiichi(s4, 4)).toBe(true);
+    expect(canRiichi(s4, 3)).toBe(false);
+
+    const wall3 = stackWall(3, { hands: ['123p456p789p11s22s'], draws: '5z' });
+    const s3 = createGame({ config: makeConfig(3), seed: 'x', wall: wall3 }).state;
+    expect(canRiichi(s3, 3)).toBe(true);
+    expect(canRiichi(s3, 2)).toBe(false);
+  });
+
+  it('역이 없어 론할 수 없는 대기패를 보내도 동순 후리텐 (영구 후리텐 아님)', () => {
+    // 자리 2: 123m456p789s55m68m → 7m 간짱 대기, 론하면 역 없음
+    const wall = stackWall(4, { hands: ['1119m19p19s1234z7m', undefined, '123m456p789s5568m'], draws: '6z' });
+    const config = makeConfig(4, { rules: makeRules({ localYaku: { renhou: false } }) }); // 첫 순번 인화(역) 제외
+    let s = createGame({ config, seed: 'x', wall }).state;
+    s = apply(s, { type: 'discard', seat: 0, tile: findTile(s, 0, '7m') }).state;
+    expect(legalActions(s, 2).some((a) => a.type === 'ron')).toBe(false);
+    expect(s.players[2]!.furitenTemp).toBe(true);
+    expect(s.players[2]!.furitenRiichi).toBe(false);
+    // 선언 창이 열려 있으면 모두 패스시키고 자리 2 차례까지 진행
+    while (s.phase === 'call' || s.turn !== 2) s = apply(s, autoAction(s, seatsToAct(s)[0]!)!).state;
+    expect(getView(s, 2).self.furiten).toBe(true);
+    // 자기 타패로 동순 후리텐 해제
+    const keep = s.players[2]!.drawn!;
+    s = apply(s, { type: 'discard', seat: 2, tile: keep }).state;
+    expect(s.players[2]!.furitenTemp).toBe(false);
+  });
+});
