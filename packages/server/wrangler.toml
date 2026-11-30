@@ -1,0 +1,34 @@
+# 리치 마작 서버 (docs/server-spec.md)
+name = "riichi-server"
+main = "src/worker.ts"
+compatibility_date = "2026-11-01"
+
+[vars]
+# 상태를 바꾸는 요청·WebSocket 업그레이드를 허용할 Origin (쉼표 구분)
+ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:8787"
+# 로컬(http)에서는 Secure 쿠키를 끌 수 있게 (배포 환경은 "true")
+COOKIE_SECURE = "false"
+
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "RoomDO"
+
+# 비밀번호 해시 전용 (PBKDF2가 무료 플랜 Worker CPU 10ms를 넘으므로)
+[[durable_objects.bindings]]
+name = "CRYPTO"
+class_name = "CryptoDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RoomDO", "CryptoDO"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "riichi"
+# 로컬 개발용 자리표시자. 배포 시 `wrangler d1 create riichi`로 만든 ID로 교체
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "AVATARS"
+bucket_name = "riichi-avatars"

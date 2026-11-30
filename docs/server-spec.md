@@ -33,7 +33,9 @@ Worker  (API 라우팅, 인증, 정적 리소스 제외)
 ## 3. 패키지 구조
 
 - `packages/protocol` (신규): 클라이언트↔서버 메시지 타입과 zod 스키마, 프로토콜 버전 상수. client·server가 함께 사용.
-- `packages/server` (신규): Worker 진입점, RoomDO, D1 접근(Drizzle ORM), 인증.
+- `packages/server` (신규): Worker 진입점, RoomDO, CryptoDO, D1 접근(SQL 직접 작성 + `wrangler d1 migrations`), 인증.
+  - 방 로직은 런타임과 분리된 `RoomCore`(`src/room/core.ts`)에 두고, `RoomDO`는 SQLite 저장소·타이머·WebSocket만 연결하는 껍데기. Node vitest로 RoomCore를 직접 테스트한다.
+  - (변경) Drizzle ORM은 쓰지 않음: 테이블이 적고 쿼리가 단순해 SQL 직접 작성이 더 가볍다.
 - 의존 방향: server → engine → rules, server → protocol, client → protocol·engine·rules. engine은 server·client에 의존하지 않는다(기존 원칙).
 - 엔진은 Node 전용 기능을 쓰지 않으므로 Workers 런타임에서 그대로 실행된다(`structuredClone` 지원).
 
@@ -41,7 +43,7 @@ Worker  (API 라우팅, 인증, 정적 리소스 제외)
 
 - **입장할 때마다 ID/PW 입력**(공통 규칙 2). 초대 링크를 열면 항상 로그인 화면부터.
 - 비밀번호 해시: WebCrypto PBKDF2-SHA256, 사용자별 16바이트 솔트, 반복 100,000회(Workers WebCrypto의 PBKDF2 상한). 저장 형식 `pbkdf2$100000$salt$hash`로 두어 나중에 방식 교체 가능.
-  - 위험: PBKDF2 10만 회가 무료 플랜 Worker CPU 10ms를 넘을 수 있다. 시제품에서 먼저 측정하고, 넘으면 해시 계산을 Durable Object(CPU 30초)로 옮긴다.
+  - 측정(2026-11-30, 메인 PC Node): PBKDF2 10만 회 약 15ms → 무료 플랜 Worker CPU 10ms 초과. **해시 계산은 `CryptoDO`(Durable Object, CPU 30초)에서 한다**(로그인 ID별 `idFromName`으로 분산, 상태 없음).
 - 로그인 실패 제한: ID별·IP별 5분에 10회. 초과 시 잠시 거부.
 - 세션: 32바이트 난수 토큰. D1에는 SHA-256 해시만 저장. 쿠키 `HttpOnly; Secure; SameSite=Lax`, 만료 24시간.
 - 상태를 바꾸는 HTTP 요청(POST 등)과 WebSocket 업그레이드는 `Origin` 헤더를 확인한다.
@@ -92,7 +94,7 @@ Worker  (API 라우팅, 인증, 정적 리소스 제외)
 | S→C | `gameOver` | 최종 순위·점수 |
 
 - `seq`가 건너뛰면 클라이언트는 연결을 다시 맺어 최신 `view`를 받는다(애니메이션은 생략하고 화면만 맞춤).
-- 연결 유지 핑은 `setWebSocketAutoResponse`로 처리(요청·duration 과금 없음).
+- 연결 유지 핑: `setWebSocketAutoResponse`는 Hibernation WebSocket 전용이라 1차 구현(일반 WebSocket + 메모리 타이머)에서는 쓰지 않는다. Hibernation 전환 시 함께 적용.
 
 ## 8. 진행 중 게임 저장·복구 (RoomDO 내장 SQLite)
 
@@ -135,7 +137,7 @@ yaku_stats   (user_id, mode, yaku_id, count, PRIMARY KEY(user_id, mode, yaku_id)
 ## 11. 개발·배포
 
 - 로컬: `wrangler dev`(Miniflare)로 Worker·DO·D1·R2를 로컬에서 함께 실행.
-- 테스트: vitest 유지, 서버는 `@cloudflare/vitest-pool-workers`로 실제 런타임에서 테스트.
+- 테스트: vitest 유지. `@cloudflare/vitest-pool-workers`는 vitest 4 이상이 필요해(현재 2) 쓰지 않고, 방 로직은 `RoomCore` 단위 테스트(가짜 시계·저장소·연결), Worker·DO는 `wrangler dev` + `scripts/smoke.mjs`(실제 HTTP·WebSocket)로 확인한다.
 - 배포: GitHub Actions에서 `wrangler deploy`. 환경은 `dev`/`prod` 두 개, 비밀값은 `wrangler secret`.
 - 주소: 우선 `*.pages.dev`·`*.workers.dev` 무료 주소, 필요하면 개인 도메인 연결.
 - 오류 추적: Workers 로그 + (선택) Sentry 무료 플랜.
@@ -206,3 +208,29 @@ yaku_stats   (user_id, mode, yaku_id, count, PRIMARY KEY(user_id, mode, yaku_id)
 5. 게임 종료 기록·전적 API.
 6. 프로필 사진(R2).
 7. 배포 파이프라인(dev/prod).
+
+## 15. 구현 현황 (2026-11-30, 메인 PC)
+
+스펙 14장 순서 기준.
+
+| # | 항목 | 상태 | 위치 |
+|---|---|---|---|
+| 1 | 프로토콜 메시지 타입·zod 스키마 | 완료 | `packages/protocol` |
+| 2 | 서버 뼈대 (Worker 라우팅, `wrangler.toml`, D1 마이그레이션, 로컬 실행) | 완료 | `packages/server` |
+| 3 | 계정: 가입·로그인·로그아웃·세션·실패 제한·Origin 확인, PBKDF2 측정 → CryptoDO | 완료 | `src/auth.ts`, `src/cryptoDo.ts` |
+| 4 | RoomDO: 대기실 → 진행 → 행동 기록·복구 → 타이머(20초/5초) → 끊김 자동 진행 → 위장 지연 → 국 결과 15초/전원 확인 | 완료 | `src/room/core.ts`, `src/room/do.ts` |
+| 5 | 게임 종료 기록(D1 batch)·전적 조회 API | 완료 (API만, 화면 없음) | `src/db.ts`, `src/room/stats.ts` |
+| 6 | 프로필 사진(R2) | 미착수 | — |
+| 7 | 배포 파이프라인(dev/prod) | 미착수 (Cloudflare 계정 필요) | — |
+
+- 13장 "결정 필요" 1~4번은 제안값대로 구현됨: 처음 쓰는 ID → `no_user` 응답(가입 화면), 대기실 방장 이탈 시 다음 참가자, 국 결과는 전원 확인 또는 15초, 설정 저장은 아직 클라이언트(localStorage) — `users.settings_json` 컬럼만 준비.
+- 검증: 단위 테스트(`packages/server/test`), 로컬 런타임 스모크 테스트 19항목(`node packages/server/scripts/smoke.mjs`), 서버 강제 재시작 후 진행 중 게임 복구(같은 자리 복귀) 확인.
+- HTTP API:
+  - `POST /api/auth/login` `{loginId, password}` → 200 / 404 `no_user` / 401 / 429
+  - `POST /api/auth/signup` `{loginId, password, nickname}` → 201 / 409
+  - `POST /api/auth/logout`, `GET /api/me`
+  - `POST /api/rooms` `{mode: 3|4}` → `{roomId, inviteToken, invitePath}`
+  - `GET /api/invites/{inviteToken}` → `{roomId, mode, status}`
+  - `GET /api/rooms/{roomId}/ws` (WebSocket)
+  - `GET /api/users/me/stats?mode=3|4` → 1위율·화료율·방총율·역 달성 횟수·최근 20판
+- 남은 것: R2 프로필 사진, 배포, 방 7일 보관 후 삭제(DO 알람), 클라이언트 연결(로그인·대기실 화면 — 디자인 이미지 대기).
