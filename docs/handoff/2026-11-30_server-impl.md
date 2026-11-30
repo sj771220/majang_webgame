@@ -46,7 +46,7 @@ node packages/server/scripts/smoke.mjs          # 다른 터미널에서, 19항�
 
 ## 남은 일
 
-1. 프로필 사진(R2) 업로드·제공 (스펙 10장).
+1. ~~프로필 사진(R2) 업로드·제공 (스펙 10장).~~ → 완료 (아래 "추가" 참고)
 2. 배포: Cloudflare 계정에서 `wrangler d1 create riichi`, `wrangler.toml`의 `database_id` 교체, `COOKIE_SECURE = "true"`, `ALLOWED_ORIGINS`에 배포 주소 추가, GitHub Actions. **제작자의 Cloudflare 계정 로그인이 필요.**
 3. 방 7일 보관 후 삭제(DO 알람).
 4. 클라이언트 연결(로그인·대기실·게임 화면) — 디자인 이미지 대기. 개발 시 Vite 프록시로 `/api`를 8787로 넘기면 같은 출처가 되어 쿠키·Origin 설정이 단순해진다.
