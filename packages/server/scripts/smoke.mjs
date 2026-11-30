@@ -69,6 +69,29 @@ async function main() {
   check((await api('/api/auth/signup', { method: 'POST', body: { loginId: users[1].loginId, password: 'password123', nickname: 'x' } })).status === 409, '중복 ID 거부');
   check((await api('/api/rooms', { method: 'POST', body: { mode: 4 }, cookie: users[0].cookie, origin: null })).status === 403, 'Origin 없는 요청 거부');
 
+  // --- 프로필 사진 ---
+  const PNG_1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  const upload = async (body, cookie = users[0].cookie, type = 'image/png') => {
+    const res = await fetch(BASE + '/api/me/avatar', { method: 'POST', headers: { cookie, origin: ORIGIN, 'content-type': type }, body });
+    return { status: res.status, data: await res.json().catch(() => null) };
+  };
+  check((await upload(PNG_1x1, '')).status === 401, '사진 업로드는 로그인 필요');
+  check((await upload(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'), undefined, 'image/svg+xml')).status === 415, 'SVG 업로드 거부');
+  check((await upload(Buffer.from('GIF89a........'), undefined, 'image/png')).status === 415, '형식 위장(PNG라고 속인 GIF) 거부');
+  check((await upload(Buffer.concat([PNG_1x1, Buffer.alloc(210 * 1024)]))).status === 413, '200KB 초과 거부');
+  const up1 = await upload(PNG_1x1);
+  check(up1.status === 200 && up1.data?.avatarUrl?.startsWith('/api/avatars/'), '사진 업로드');
+  const img = await fetch(BASE + up1.data.avatarUrl);
+  const imgBytes = Buffer.from(await img.arrayBuffer());
+  check(img.status === 200 && img.headers.get('content-type') === 'image/png' && img.headers.get('x-content-type-options') === 'nosniff' && imgBytes.equals(PNG_1x1),
+    '사진 제공 (로그인 없이, 형식 고정·nosniff)');
+  check((await api('/api/me', { cookie: users[0].cookie })).data?.user?.avatarUrl === up1.data.avatarUrl, '내 정보에 사진 주소');
+  const up2 = await upload(PNG_1x1);
+  check(up2.data?.avatarUrl !== up1.data.avatarUrl && (await fetch(BASE + up1.data.avatarUrl)).status === 404, '사진 교체 시 새 주소, 예전 사진 삭제');
+  const del = await fetch(BASE + '/api/me/avatar', { method: 'DELETE', headers: { cookie: users[1].cookie, origin: ORIGIN } });
+  check(del.status === 200 && (await api('/api/me', { cookie: users[1].cookie })).data?.user?.avatarUrl === null, '사진 없는 계정 삭제 요청도 정상');
+  check((await fetch(BASE + '/api/avatars/../../etc/passwd')).status === 404, '잘못된 사진 키 거부');
+
   // --- 방 ---
   const room = await api('/api/rooms', { method: 'POST', body: { mode: 4 }, cookie: users[0].cookie });
   check(room.status === 201 && room.data?.inviteToken, '방 생성 + 초대 토큰');
@@ -84,6 +107,8 @@ async function main() {
   await Promise.all(socks.map((s) => s.opened));
   const lobby = await socks[0].next((m) => m.type === 'lobby' && m.members.length === 4);
   check(lobby.members.length === 4 && lobby.hostUserId === lobby.you, '4명 대기실 입장, 방장 확인');
+  const host = lobby.members.find((m) => m.userId === lobby.you);
+  check(host.avatarUrl === up2.data.avatarUrl && lobby.members.filter((m) => m.avatarUrl === null).length === 3, '대기실 참가자 목록에 각자 사진 주소 (없으면 null)');
 
   socks[1].send({ type: 'start' });
   check((await socks[1].next((m) => m.type === 'error')).code === 'not_host', '방장이 아니면 시작 불가');

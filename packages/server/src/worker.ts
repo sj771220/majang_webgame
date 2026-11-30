@@ -1,4 +1,5 @@
 import { avatarUrl, getSessionUser, handleLogin, handleLogout, handleMe, handleSignup } from './auth.js';
+import { handleDeleteAvatar, handleGetAvatar, handleUploadAvatar } from './avatar.js';
 import { getStats } from './db.js';
 import type { Env } from './env.js';
 import { error, json, originAllowed, readJson } from './http.js';
@@ -19,6 +20,10 @@ export default {
     try {
       if (path === '/api/health') return json({ ok: true });
 
+      // 프로필 사진 제공 (공개: 주소를 아는 누구나)
+      const av = path.match(/^\/api\/avatars\/(.+)$/);
+      if (av && method === 'GET') return await handleGetAvatar(av[1]!, env);
+
       // 상태를 바꾸는 요청은 Origin 확인 (CSRF 방지)
       if (method !== 'GET' && method !== 'HEAD' && !originAllowed(req, env)) {
         return error(403, 'bad_origin', '허용되지 않은 출처입니다.');
@@ -28,6 +33,8 @@ export default {
       if (path === '/api/auth/signup' && method === 'POST') return await handleSignup(req, env);
       if (path === '/api/auth/logout' && method === 'POST') return await handleLogout(req, env);
       if (path === '/api/me' && method === 'GET') return await handleMe(req, env);
+      if (path === '/api/me/avatar' && method === 'POST') return await handleUploadAvatar(req, env);
+      if (path === '/api/me/avatar' && method === 'DELETE') return await handleDeleteAvatar(req, env);
 
       if (path === '/api/rooms' && method === 'POST') return await createRoom(req, env);
 

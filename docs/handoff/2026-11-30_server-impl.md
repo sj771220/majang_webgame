@@ -51,3 +51,13 @@ node packages/server/scripts/smoke.mjs          # 다른 터미널에서, 19항�
 3. 방 7일 보관 후 삭제(DO 알람).
 4. 클라이언트 연결(로그인·대기실·게임 화면) — 디자인 이미지 대기. 개발 시 Vite 프록시로 `/api`를 8787로 넘기면 같은 출처가 되어 쿠키·Origin 설정이 단순해진다.
 5. 사용자 설정을 `users.settings_json`에 저장하는 API (지금은 컬럼만 있음).
+
+## 추가 — 프로필 사진 (같은 날 이어서)
+
+- 제작자 결정: 공개 범위 = 주소를 아는 누구나, 자르기 = **가운데 기준 자동**, 기본 아바타 = 오픈 리소스의 일반적인 사람 아이콘(Google Material Icons `person`, Apache 2.0).
+- 서버: `src/avatar.ts`(업로드·제공·삭제), `src/image.ts`(바이트로 형식 판정 — Cloudflare 의존 없음, Node 테스트 가능).
+- 클라이언트: `src/avatar/upload.ts`(가운데 자르기·256 WebP 변환·업로드), `src/avatar/Avatar.tsx`(원형, 없거나 깨지면 기본 아이콘), `public/avatar/default.svg` + `LICENSE.txt`.
+  - Windows는 파일 이름 대소문자를 구분하지 않으므로 같은 폴더에 `avatar.ts`/`Avatar.tsx`를 함께 두지 말 것(그래서 `upload.ts`).
+- Vite 개발 서버에 `/api` → `127.0.0.1:8787` 프록시 추가(WebSocket 포함). 개발 중 클라이언트와 서버가 같은 출처가 된다.
+- 검증: 테스트 146개, 스모크 30항목(SVG·형식 위장·200KB 초과 거부, 교체 시 예전 사진 삭제, 대기실 사진 주소 포함), 브라우저에서 가로 사진 가운데 자르기 → 256 WebP → 프록시 경유 업로드·표시 확인.
+- 주의: 이번에 `pnpm test` 결과를 "Tests N passed"만 보고 넘어가다가, Cloudflare 전용 모듈을 불러오는 테스트 파일 하나가 **로드 실패로 빠진 것**을 놓칠 뻔했다. 결과 확인 시 `Test Files` 줄의 실패 수도 함께 볼 것.

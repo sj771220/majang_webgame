@@ -1,3 +1,4 @@
+import { Avatar } from './avatar/index.js';
 import { ALL_FACES, BACK, TILE_THEMES, Tile, useTileSettings } from './tiles/index.js';
 
 const THEME_LABEL = { regular: '일반', black: '블랙' } as const;
@@ -44,6 +45,15 @@ export function TileGallery() {
           {ALL_FACES.slice(0, 9).map((f) => <Tile key={f} art={f} width={36} />)}
           <Tile art="Chun" width={36} rotate={90} title="리치 선언패" />
           <Tile art="Pin5-Dora" width={36} rotate={90} />
+        </div>
+      </section>
+
+      <section style={panel}>
+        <h2 style={h2}>프로필 사진 (사진 없음 / 불러오기 실패 → 기본 아이콘)</h2>
+        <div style={{ ...row, gap: 12, alignItems: 'center' }}>
+          <Avatar url={null} size={64} />
+          <Avatar url={null} size={40} />
+          <Avatar url="/api/avatars/missing.webp" size={40} alt="깨진 주소" />
         </div>
       </section>
     </div>

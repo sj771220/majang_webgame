@@ -131,7 +131,11 @@ yaku_stats   (user_id, mode, yaku_id, count, PRIMARY KEY(user_id, mode, yaku_id)
 ## 10. 이미지
 
 - 패 이미지: 제작자만 프로젝트에 내장(Pages에서 제공). 사용자 선택은 옵션 ID로 저장하고 본인 화면에만 적용.
-- 프로필 사진: 브라우저에서 256×256 WebP로 줄인 뒤 업로드 → Worker가 형식(PNG/JPEG/WebP)과 크기(200KB 이하) 확인 → R2 `avatars/{userId}/{난수}.webp` 저장 → `/api/avatars/{key}`로 제공.
+- 프로필 사진 (확정, 2026-11-30): 계정당 1장.
+  - 브라우저에서 **가운데 기준 정사각형 자동 자르기** → 256×256 WebP(용량 초과 시 화질 낮춰 재시도). 캔버스에 다시 그려 촬영 위치 등 메타데이터 제거.
+  - `POST /api/me/avatar`(로그인 필수, 본문 = 이미지 바이트): 파일 앞부분 바이트로 PNG·JPEG·WebP 판정, 200KB 이하, SVG 거부 → R2 `avatars/{userId}/{난수}.{확장자}` 저장, `users.avatar_key` 갱신, 예전 사진 삭제. `DELETE /api/me/avatar`로 삭제.
+  - `GET /api/avatars/{userId}/{난수}.{확장자}`: **주소를 아는 누구나** 볼 수 있음(난수 포함이라 사실상 같이 게임한 사람만 앎). 저장 시 판정한 형식만 붙이고 `nosniff`, 1년 캐시(바꿀 때마다 새 주소).
+  - 표시: `/api/me`, 대기실 참가자·게임 자리 정보에 사진 주소 포함. 사진이 없거나 불러오지 못하면 **기본 사람 아이콘**(Google Material Icons `person`, Apache 2.0 — `packages/client/public/avatar/`). 게임 중 사진 변경은 다음 접속부터 반영.
 - 추후 사용자 업로드 연출 이미지(지금은 구현 안 함): 같은 업로드 경로를 쓰되 SVG는 스크립트 제거 또는 PNG/WebP 변환, 본인 화면에만 적용.
 
 ## 11. 개발·배포
@@ -220,11 +224,11 @@ yaku_stats   (user_id, mode, yaku_id, count, PRIMARY KEY(user_id, mode, yaku_id)
 | 3 | 계정: 가입·로그인·로그아웃·세션·실패 제한·Origin 확인, PBKDF2 측정 → CryptoDO | 완료 | `src/auth.ts`, `src/cryptoDo.ts` |
 | 4 | RoomDO: 대기실 → 진행 → 행동 기록·복구 → 타이머(20초/5초) → 끊김 자동 진행 → 위장 지연 → 국 결과 15초/전원 확인 | 완료 | `src/room/core.ts`, `src/room/do.ts` |
 | 5 | 게임 종료 기록(D1 batch)·전적 조회 API | 완료 (API만, 화면 없음) | `src/db.ts`, `src/room/stats.ts` |
-| 6 | 프로필 사진(R2) | 미착수 | — |
+| 6 | 프로필 사진(R2): 업로드·검사·제공·삭제, 클라이언트 자르기·기본 아이콘 | 완료 | `src/avatar.ts`, `packages/client/src/avatar` |
 | 7 | 배포 파이프라인(dev/prod) | 미착수 (Cloudflare 계정 필요) | — |
 
 - 13장 "결정 필요" 1~4번은 제안값대로 구현됨: 처음 쓰는 ID → `no_user` 응답(가입 화면), 대기실 방장 이탈 시 다음 참가자, 국 결과는 전원 확인 또는 15초, 설정 저장은 아직 클라이언트(localStorage) — `users.settings_json` 컬럼만 준비.
-- 검증: 단위 테스트(`packages/server/test`), 로컬 런타임 스모크 테스트 19항목(`node packages/server/scripts/smoke.mjs`), 서버 강제 재시작 후 진행 중 게임 복구(같은 자리 복귀) 확인.
+- 검증: 단위 테스트(`packages/server/test`), 로컬 런타임 스모크 테스트 30항목(프로필 사진 포함)(`node packages/server/scripts/smoke.mjs`), 서버 강제 재시작 후 진행 중 게임 복구(같은 자리 복귀) 확인.
 - HTTP API:
   - `POST /api/auth/login` `{loginId, password}` → 200 / 404 `no_user` / 401 / 429
   - `POST /api/auth/signup` `{loginId, password, nickname}` → 201 / 409
@@ -233,4 +237,6 @@ yaku_stats   (user_id, mode, yaku_id, count, PRIMARY KEY(user_id, mode, yaku_id)
   - `GET /api/invites/{inviteToken}` → `{roomId, mode, status}`
   - `GET /api/rooms/{roomId}/ws` (WebSocket)
   - `GET /api/users/me/stats?mode=3|4` → 1위율·화료율·방총율·역 달성 횟수·최근 20판
-- 남은 것: R2 프로필 사진, 배포, 방 7일 보관 후 삭제(DO 알람), 클라이언트 연결(로그인·대기실 화면 — 디자인 이미지 대기).
+  - `POST /api/me/avatar` (본문 = 이미지 바이트) → `{avatarUrl}` / 401 / 413 / 415, `DELETE /api/me/avatar`
+  - `GET /api/avatars/{userId}/{난수}.{확장자}` (공개)
+- 남은 것: 배포, 방 7일 보관 후 삭제(DO 알람), 클라이언트 연결(로그인·대기실 화면 — 디자인 이미지 대기).
