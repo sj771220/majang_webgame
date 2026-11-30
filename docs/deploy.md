@@ -12,8 +12,8 @@
 
 | 환경 | Worker 이름 | 주소 | D1 | R2 |
 |---|---|---|---|---|
-| dev | `riichi-dev` | `https://riichi-dev.<계정 서브도메인>.workers.dev` | `riichi-dev` | `riichi-avatars-dev` |
-| production | `riichi` | `https://riichi.<계정 서브도메인>.workers.dev` (나중에 개인 도메인 연결 가능) | `riichi` | `riichi-avatars` |
+| dev | `riichi-dev` | **https://riichi-dev.riichi-server.workers.dev** (배포됨, 2026-11-30) | `riichi-dev` | `riichi-avatars-dev` |
+| production | `riichi` | `https://riichi.riichi-server.workers.dev` (아직 배포 안 함, 나중에 개인 도메인 연결 가능) | `riichi` | `riichi-avatars` |
 
 - 최상위 설정(환경 없음)은 로컬 개발용이다. 클라우드에 올리지 않는다.
 
@@ -77,3 +77,14 @@ SMOKE_ORIGIN=https://riichi-dev.<서브도메인>.workers.dev node packages/serv
 - `wrangler deploy`가 `database_id` 오류: `wrangler.toml`의 `REPLACE_WITH_...`를 실제 ID로 바꿨는지 확인.
 - 로그인은 되는데 다른 기능이 401: 배포 환경은 `COOKIE_SECURE = "true"`라 https에서만 쿠키가 저장된다(workers.dev는 https).
 - 다른 도메인에서 API를 호출해야 하면 해당 환경의 `ALLOWED_ORIGINS`에 추가(같은 주소에서 쓰면 필요 없음).
+
+## 현재 상태 (2026-11-30)
+
+- Cloudflare 계정 서브도메인: `riichi-server.workers.dev`
+- 만든 자원: D1 `riichi-dev`·`riichi`(APAC, 마이그레이션 적용), R2 `riichi-avatars-dev`·`riichi-avatars`
+- dev 배포 완료 → 실제 주소 스모크 30항목 통과(여러 번 반복). dev D1에는 스모크 테스트 계정(`smoke_…`)이 남아 있다.
+- production: 자원만 만들어 두고 배포는 아직 안 함(화면 연결 후 배포 권장).
+- GitHub Actions: 테스트·빌드 통과. 자동 배포는 API 토큰·Secrets 설정 전이라 꺼져 있음.
+- 알아둘 점
+  - 새 서브도메인은 첫 배포 직후 https 인증서 발급에 1분 정도 걸린다(그동안 TLS 오류).
+  - workers.dev는 http 접속을 https로 자동 전환하지 않는다. 초대 링크는 항상 https 주소로 만들 것(배포 환경 쿠키는 https 전용).

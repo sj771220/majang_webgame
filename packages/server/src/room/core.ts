@@ -168,7 +168,9 @@ export class RoomCore {
     if (m.status === 'lobby' && !isMember) {
       if (m.members.length >= m.mode) return this.reject(conn, 'room_full', '방이 가득 찼습니다.', true);
       m.members.push({ ...user });
-      if (!m.members.some((x) => x.userId === m.hostUserId)) m.hostUserId = m.members[0]!.userId;
+      // 방장은 방을 만든 사람. 만든 사람보다 다른 사람이 먼저 들어와도 바꾸지 않는다.
+      // 방장이 나가 대기실이 비었던 경우(빈 방장)에만 새로 들어온 사람이 방장
+      if (m.hostUserId === '') m.hostUserId = user.userId;
       this.storage.saveMeta(m);
     } else if (!isMember) {
       return this.reject(conn, 'room_started', '이미 시작된 게임입니다.', true);
@@ -210,7 +212,7 @@ export class RoomCore {
     if (m.status === 'lobby') {
       // 대기실에서 나가면 참가 취소. 방장이 나가면 다음 참가자가 방장 (제안값, 스펙 13장 2번)
       m.members = m.members.filter((x) => x.userId !== conn.userId);
-      if (m.hostUserId === conn.userId && m.members.length) m.hostUserId = m.members[0]!.userId;
+      if (m.hostUserId === conn.userId) m.hostUserId = m.members[0]?.userId ?? ''; // 아무도 없으면 빈 방장
       this.storage.saveMeta(m);
       this.broadcastLobby();
     } else if (m.status === 'playing' && this.state) {

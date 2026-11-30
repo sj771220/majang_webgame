@@ -46,6 +46,31 @@ describe('대기실', () => {
     expect(x.core.status).toBe('lobby');
   });
 
+  it('방을 만든 사람보다 다른 사람이 먼저 들어와도 방장은 만든 사람', () => {
+    const storage = new MemoryStorage();
+    const core = new RoomCore(storage, new FakeClock(), makeHooks().hooks);
+    core.init('room-x', 4, 'u0');
+    const conns = ['u3', 'u2', 'u1', 'u0'].map((u) => new FakeConn(u)); // 역순 접속
+    conns.forEach((c) => core.connect(c, member(c.userId)));
+    expect(conns[0]!.last('lobby')!.hostUserId).toBe('u0');
+    send(core, conns[0]!, { type: 'start' });
+    expect(conns[0]!.last('error')!.code).toBe('not_host');
+    send(core, conns[3]!, { type: 'start' });
+    expect(core.status).toBe('playing');
+  });
+
+  it('방장이 나가 대기실이 비면, 다음에 들어온 사람이 방장', () => {
+    const storage = new MemoryStorage();
+    const core = new RoomCore(storage, new FakeClock(), makeHooks().hooks);
+    core.init('room-y', 3, 'u0');
+    const host = new FakeConn('u0');
+    core.connect(host, member('u0'));
+    core.disconnect(host);
+    const next = new FakeConn('u5');
+    core.connect(next, member('u5'));
+    expect(next.last('lobby')!.hostUserId).toBe('u5');
+  });
+
   it('대기실에서 방장이 나가면 다음 참가자가 방장', () => {
     const x = setup(4);
     x.core.disconnect(x.conns[0]!);

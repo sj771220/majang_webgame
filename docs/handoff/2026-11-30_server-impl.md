@@ -72,3 +72,11 @@ node packages/server/scripts/smoke.mjs          # 다른 터미널에서, 19항�
 - `docs/deploy.md`: 처음 자원 만들기(D1·R2), 배포, Actions 토큰·Secrets 설정, 문제 해결.
 - 검증: dev/production `--dry-run` 묶음 정상(압축 약 148KB), dev 설정 그대로 로컬 실행 시 화면·SPA 경로·패 이미지 제공 + 같은 출처 스모크 30항목 통과.
 - **남은 것(제작자 계정 필요)**: `npx wrangler login` → `wrangler d1 create riichi-dev`/`riichi` → `database_id`를 `wrangler.toml`에 반영 → R2 버킷 2개 생성 → `pnpm deploy:dev` → dev 스모크. Actions 자동 배포는 API 토큰·Secrets 설정 후.
+
+## 추가 — 첫 배포 (같은 날 이어서)
+
+- 제작자가 GitHub(`workflow` 권한)·Cloudflare 로그인, R2 활성화.
+- 자원: D1 `riichi-dev`(ad13f7b8-…)·`riichi`(edd01803-…) 생성·마이그레이션, R2 버킷 2개.
+- **dev 배포: https://riichi-dev.riichi-server.workers.dev** — 실주소 스모크 30항목 반복 통과. GitHub Actions 첫 실행 통과.
+- 실배포에서 찾은 버그: 방 만든 사람보다 다른 참가자가 먼저 접속하면 방장이 바뀌던 문제 → 방장은 만든 사람 유지, 대기실이 비었을 때만 새로 들어온 사람이 방장. 단위 테스트 2개 추가.
+- 남은 것: production 배포(화면 연결 후), Actions 자동 배포용 API 토큰·Secrets(docs/deploy.md), http→https 자동 전환은 workers.dev에서 안 됨(초대 링크는 https로).

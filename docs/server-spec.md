@@ -225,7 +225,7 @@ yaku_stats   (user_id, mode, yaku_id, count, PRIMARY KEY(user_id, mode, yaku_id)
 | 4 | RoomDO: 대기실 → 진행 → 행동 기록·복구 → 타이머(20초/5초) → 끊김 자동 진행 → 위장 지연 → 국 결과 15초/전원 확인 | 완료 | `src/room/core.ts`, `src/room/do.ts` |
 | 5 | 게임 종료 기록(D1 batch)·전적 조회 API | 완료 (API만, 화면 없음) | `src/db.ts`, `src/room/stats.ts` |
 | 6 | 프로필 사진(R2): 업로드·검사·제공·삭제, 클라이언트 자르기·기본 아이콘 | 완료 | `src/avatar.ts`, `packages/client/src/avatar` |
-| 7 | 배포 파이프라인(dev/prod) | 설정·워크플로·가이드 완료, 클라우드 자원 생성·첫 배포는 Cloudflare 로그인 후 | `wrangler.toml`, `.github/workflows/ci-deploy.yml`, `docs/deploy.md` |
+| 7 | 배포 파이프라인(dev/prod) | 완료: 자원 생성, **dev 배포(https://riichi-dev.riichi-server.workers.dev)·실주소 스모크 통과**, Actions CI 통과. production 배포·Actions 자동 배포(토큰)는 남음 | `wrangler.toml`, `.github/workflows/ci-deploy.yml`, `docs/deploy.md` |
 
 - 13장 "결정 필요" 1~4번은 제안값대로 구현됨: 처음 쓰는 ID → `no_user` 응답(가입 화면), 대기실 방장 이탈 시 다음 참가자, 국 결과는 전원 확인 또는 15초, 설정 저장은 아직 클라이언트(localStorage) — `users.settings_json` 컬럼만 준비.
 - 검증: 단위 테스트(`packages/server/test`), 로컬 런타임 스모크 테스트 30항목(프로필 사진 포함)(`node packages/server/scripts/smoke.mjs`), 서버 강제 재시작 후 진행 중 게임 복구(같은 자리 복귀) 확인.
