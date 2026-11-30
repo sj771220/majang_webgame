@@ -285,7 +285,8 @@ export function apply(state: GameState, action: Action): ApplyResult {
     if (!auto) throw new Error(`시간 초과 처리 불가: 자리 ${action.seat}는 지금 행동할 차례가 아님`);
     const r = apply(state, auto);
     r.state.players[action.seat]!.timedOut = true;
-    return { state: r.state, events: [{ type: 'timeout', seat: action.seat }, ...r.events] };
+    // 선언 창에서의 시간 초과는 '그 사람에게 선택지가 있었다'는 정보라 본인에게만 보낸다 (eventsFor)
+    return { state: r.state, events: [{ type: 'timeout', seat: action.seat, inCall: state.phase === 'call' }, ...r.events] };
   }
   if (action.type === 'nextRound') {
     if (s.phase !== 'roundEnd') throw new Error('국이 끝나지 않았음');
@@ -450,6 +451,23 @@ function doNuki(s: GameState, ev: Events, seat: Seat): void {
 // 선언 창
 // ---------------------------------------------------------------------------
 
+/** previewUntilWindow 실행 중에만 true: 선택지가 없어도 창을 연 상태에서 멈춘다 */
+let holdEmptyWindow = false;
+
+/**
+ * 위장 지연용 미리보기: 행동을 적용하되, 선언 창이 열리지 않는 경우에도 "창이 열린 직후" 상태에서 멈춘다.
+ * 이 상태의 getView는 모든 자리에 'waiting'(타패한 사람이 행동 중)으로 보여, 진짜 창이 열렸을 때의 첫 업데이트와 같다.
+ * 진행·저장에는 쓰지 않는다(화면 전송 전용).
+ */
+export function previewUntilWindow(state: GameState, action: Action): ApplyResult {
+  holdEmptyWindow = true;
+  try {
+    return apply(state, action);
+  } finally {
+    holdEmptyWindow = false;
+  }
+}
+
 function openCallWindow(
   s: GameState, ev: Events, kind: PendingKind, from: Seat, tile: TileId, kan?: PendingCall['kan'],
 ): void {
@@ -470,7 +488,7 @@ function openCallWindow(
     }
     if (opts.length) options[seat] = [...opts, { type: 'pass', seat }];
   }
-  if (Object.keys(options).length === 0) {
+  if (Object.keys(options).length === 0 && !holdEmptyWindow) {
     closeWindowWithoutRon(s, ev, kind, from, kan);
     return;
   }

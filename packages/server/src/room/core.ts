@@ -1,6 +1,6 @@
 import {
   type Action, type GameEvent, type GameState, type RoundResult, type Seat,
-  apply, autoAction, createGame, decoyDelayMs, eventsFor, getView, makeConfig, seatsToAct, timeLimitMs,
+  apply, autoAction, createGame, decoyDelayMs, eventsFor, getView, makeConfig, previewUntilWindow, seatsToAct, timeLimitMs,
 } from '@riichi/engine';
 import {
   PROTOCOL_VERSION, type ErrorCode, type RoomMember, type RoomStatus, type ServerMessage,
@@ -70,12 +70,16 @@ export interface RoomHooks {
   /** 산패 시드 (서버 crypto 난수 128비트) */
   newSeed(): string;
   newId(): string;
+  /** 테스트 전용: 첫 국 산패 지정 (시작·복구 모두 같은 값을 써야 한다) */
+  testWall?: () => number[];
   onStatusChange?(meta: RoomMeta): void;
   onGameEnd?(record: GameRecord): void;
 }
 
 /** 국 결과 화면 자동 진행 시간 (제안값, 스펙 13장 3번) */
 export const ROUND_RESULT_MS = 15_000;
+/** 서버 재시작 후 끊김 처리까지 기다리는 시간 (행동 제한 20초보다 짧게) */
+export const RESTORE_GRACE_MS = 15_000;
 
 // ---------------------------------------------------------------------------
 
@@ -83,7 +87,8 @@ export class RoomCore {
   private meta: RoomMeta | null;
   private state: GameState | null = null;
   private actionSeq = 0;
-  private updateSeq = 0;
+  /** 연결별 업데이트 순번 (건너뛰면 클라이언트가 다시 접속) */
+  private readonly updateSeq = new WeakMap<Connection, number>();
   private rounds: RoundResult[] = [];
   private readonly conns = new Map<string, Set<Connection>>();
   /** 자리 → 행동 마감 시각 */
@@ -97,9 +102,15 @@ export class RoomCore {
   private pendingEvents: GameEvent[] = [];
   private dirty = false;
   /** 마지막 행동 (위장 지연 판단용) */
-  private decoy: { prev: GameState; action: Action; next: GameState } | null = null;
-  /** 마지막 타이머 설정 이후 접속 상태 변경만 있었는지 (마감 시각 유지용) */
-  private onlyConnectionChanges = false;
+  private decoy: { prev: GameState; action: Action; next: GameState; eventsStart: number } | null = null;
+  /** 위장 지연 중 보여 주는 "창 열림 직후" 상태 (지연 중 접속·hello에도 이것만 보낸다) */
+  private previewState: GameState | null = null;
+  /** 마감 시각 유지 여부 (접속 변경·아직 안 닫힌 창의 응답만 있었으면 유지) */
+  private keepDeadlines = false;
+  /** 다음 전송을 이 사용자들에게만 (아직 안 닫힌 선언 창의 응답) */
+  private privateTo: Set<string> | null = null;
+  private broadcastNeeded = false;
+  private restoreGrace: TimerHandle | null = null;
 
   constructor(
     private readonly storage: RoomStorage,
@@ -136,7 +147,7 @@ export class RoomCore {
 
   private restoreGame(): void {
     const m = this.meta!;
-    let s = createGame({ config: makeConfig(m.mode), seed: m.seed! }).state;
+    let s = createGame(this.gameOptions()).state;
     for (const action of this.storage.loadActions()) {
       const prevPhase = s.phase;
       s = apply(s, action).state;
@@ -145,11 +156,25 @@ export class RoomCore {
     }
     this.state = s;
     if (m.status !== 'playing') return;
-    // 재시작 직후에는 아무도 접속해 있지 않다: 접속 중으로 기록된 자리는 끊김 처리
-    for (let seat = 0; seat < s.players.length; seat++) {
-      if (s.players[seat]!.connected) this.commit({ type: 'setConnected', seat, connected: false });
-    }
+    // 서버 재시작(배포·객체 교체) 직후에는 아무도 접속해 있지 않지만, 곧바로 끊김 처리하면
+    // 다시 들어오기도 전에 자동 쯔모기리로 국이 흘러간다. 유예 시간 동안 기다렸다가 그때도 없는 사람만 끊김 처리.
+    this.restoreGrace = this.clock.setTimer(RESTORE_GRACE_MS, () => {
+      this.restoreGrace = null;
+      if (this.meta?.status !== 'playing' || !this.state) return;
+      for (let seat = 0; seat < this.state.players.length; seat++) {
+        if (this.state.players[seat]!.connected && !this.isOnline(this.meta.seats![seat]!)) {
+          this.commit({ type: 'setConnected', seat, connected: false });
+        }
+      }
+      this.step();
+    });
     this.step();
+  }
+
+  private gameOptions() {
+    const m = this.meta!;
+    const wall = this.hooks.testWall?.();
+    return { config: makeConfig(m.mode), seed: m.seed!, ...(wall ? { wall } : {}) };
   }
 
   private trackRound(s: GameState): void {
@@ -171,6 +196,8 @@ export class RoomCore {
       // 방장은 방을 만든 사람. 만든 사람보다 다른 사람이 먼저 들어와도 바꾸지 않는다.
       // 방장이 나가 대기실이 비었던 경우(빈 방장)에만 새로 들어온 사람이 방장
       if (m.hostUserId === '') m.hostUserId = user.userId;
+      // 방장이 링크만 만들고 나간 사이 자리가 다 차면 아무도 시작할 수 없으므로, 그때는 먼저 들어온 사람이 방장
+      if (m.members.length === m.mode && !m.members.some((x) => x.userId === m.hostUserId)) m.hostUserId = m.members[0]!.userId;
       this.storage.saveMeta(m);
     } else if (!isMember) {
       return this.reject(conn, 'room_started', '이미 시작된 게임입니다.', true);
@@ -192,6 +219,8 @@ export class RoomCore {
       if (wasOffline && !this.state.players[seat]!.connected) {
         this.commit({ type: 'setConnected', seat, connected: true });
         this.step();
+        // 위장 지연 중이면 step이 결과를 미루므로, 들어온 사람에게는 지금 보여 줄 수 있는 화면(미리보기)을 바로 보낸다
+        if (this.paused) this.sendUpdate(conn, []);
       } else {
         this.sendUpdate(conn, []);
       }
@@ -220,6 +249,8 @@ export class RoomCore {
       this.readyUsers.delete(conn.userId);
       this.commit({ type: 'setConnected', seat, connected: false });
       this.step();
+      // 국 결과 화면에서 남은 접속자가 모두 확인한 상태라면 바로 다음 국
+      if (this.state.phase === 'roundEnd' && this.allReady()) this.goNextRound();
     }
   }
 
@@ -282,7 +313,7 @@ export class RoomCore {
     this.storage.saveMeta(m);
     this.hooks.onStatusChange?.(m);
 
-    const created = createGame({ config: makeConfig(m.mode), seed: m.seed });
+    const created = createGame(this.gameOptions());
     this.state = created.state;
     this.pendingEvents.push(...created.events);
     this.dirty = true;
@@ -304,11 +335,26 @@ export class RoomCore {
     const r = apply(prev, action); // 불가능한 행동이면 여기서 예외
     this.state = r.state;
     this.storage.appendAction(this.actionSeq++, action, this.clock.now());
+    const eventsStart = this.pendingEvents.length;
     this.pendingEvents.push(...r.events);
     this.dirty = true;
-    if (action.type !== 'setConnected') this.onlyConnectionChanges = false;
+
+    // 선언 창이 아직 닫히지 않은 응답(패스·시간 초과 등)은 응답한 본인에게만 알린다.
+    // 다른 사람에게 업데이트가 가면 "창에 다른 선택지 보유자가 있다"는 사실이 드러나기 때문.
+    const windowStillOpen = prev.phase === 'call' && r.state.phase === 'call' && 'seat' in action && action.type !== 'setConnected';
+    if (windowStillOpen) {
+      const responder = this.meta!.seats![(action as { seat: Seat }).seat]!;
+      if (this.privateTo) this.privateTo.add(responder);
+      else if (!this.broadcastNeeded) this.privateTo = new Set([responder]);
+    } else {
+      this.privateTo = null;
+      this.broadcastNeeded = true;
+    }
+    // 마감 시각 유지: 접속 상태 변경이나 아직 안 닫힌 창의 응답이면 남은 사람의 마감은 그대로 (시간이 늘지 않게)
+    if (action.type !== 'setConnected' && !windowStillOpen) this.keepDeadlines = false;
+
     // 위장 지연 후보: 창이 열릴 수 있는 행동(타패·깡·북 뽑기)
-    this.decoy = { prev, action, next: r.state };
+    this.decoy = { prev, action, next: r.state, eventsStart };
     if (r.state.phase === 'roundEnd' && prev.phase !== 'roundEnd') this.onRoundEnd();
   }
 
@@ -319,16 +365,31 @@ export class RoomCore {
     for (let guard = 0; guard < 10000; guard++) {
       if (this.paused || !this.state || this.meta?.status !== 'playing') return;
 
-      // 창이 열리지 않은 타패 뒤 확률적 지연 (서버 난수). 지연 중에는 결과를 보내지 않고 행동도 받지 않는다
+      // 창이 열리지 않은 타패 뒤 확률적 지연 (서버 난수).
+      // 진짜 창이 열렸을 때와 똑같이 보이도록: 타패까지만 반영된 "창 열림 직후" 화면을 먼저 보내고,
+      // 다음 쯔모 등 나머지 결과는 지연 후 보낸다. 지연 중에는 행동을 받지 않는다.
       if (this.decoy) {
-        const { prev, action, next } = this.decoy;
+        const { prev, action, next, eventsStart } = this.decoy;
         this.decoy = null;
         const delay = decoyDelayMs(prev, action, next, this.hooks.random);
         if (delay > 0) {
+          const preview = previewUntilWindow(prev, action);
+          const shown = [...this.pendingEvents.slice(0, eventsStart), ...preview.events];
+          this.pendingEvents = this.pendingEvents.slice(eventsStart + preview.events.length);
           this.clearTimers();
+          this.deadlines = new Map();
           this.paused = true;
+          this.previewState = preview.state;
+          this.privateTo = null;
+          this.broadcastNeeded = false;
+          this.dirty = false;
+          this.broadcastUpdate(shown);
+          this.dirty = true; // 나머지 결과는 지연 후 전송
+          this.broadcastNeeded = true;
           this.timers.push(this.clock.setTimer(delay, () => {
             this.paused = false;
+            this.previewState = null;
+            this.keepDeadlines = false;
             this.step();
           }));
           return;
@@ -361,6 +422,14 @@ export class RoomCore {
     this.dirty = false;
     const events = this.pendingEvents;
     this.pendingEvents = [];
+    const only = this.privateTo;
+    this.privateTo = null;
+    this.broadcastNeeded = false;
+    if (only) {
+      // 아직 닫히지 않은 선언 창의 응답: 응답한 사람에게만
+      for (const userId of only) for (const c of this.conns.get(userId) ?? []) this.sendUpdate(c, events);
+      return;
+    }
     this.broadcastUpdate(events);
   }
 
@@ -368,10 +437,9 @@ export class RoomCore {
     this.clearTimers();
     const s = this.state!;
     const now = this.clock.now();
-    // 접속 상태만 바뀐 경우엔 행동 중인 사람의 마감 시각을 그대로 유지 (시간이 늘어나지 않게)
-    const keep = this.onlyConnectionChanges ? this.deadlines : new Map<Seat, number>();
+    const keep = this.keepDeadlines ? this.deadlines : new Map<Seat, number>();
     this.deadlines = new Map();
-    this.onlyConnectionChanges = true;
+    this.keepDeadlines = true;
     for (const seat of seatsToAct(s)) {
       const deadline = keep.get(seat) ?? now + timeLimitMs(s, seat);
       this.deadlines.set(seat, deadline);
@@ -419,6 +487,8 @@ export class RoomCore {
   }
 
   private finish(): void {
+    this.restoreGrace?.cancel();
+    this.restoreGrace = null;
     const m = this.meta!;
     this.clearTimers();
     this.deadlines = new Map();
@@ -472,15 +542,19 @@ export class RoomCore {
   }
 
   private sendUpdate(conn: Connection, events: GameEvent[]): void {
-    const s = this.state;
+    // 위장 지연 중에는 "창 열림 직후" 미리보기만 보여 준다 (실제 진행 상태가 새지 않게)
+    const s = this.previewState ?? this.state;
     const seat = this.seatOf(conn.userId);
     if (!s || seat === null) return;
     const view = getView(s, seat);
     const acting = seatsToAct(s);
+    // 연결별 순번: 그 연결이 받은 업데이트마다 1씩 증가 (건너뛰면 클라이언트가 다시 접속)
+    const seq = (this.updateSeq.get(conn) ?? 0) + 1;
+    this.updateSeq.set(conn, seq);
     conn.send({
       v: PROTOCOL_VERSION,
       type: 'update',
-      seq: this.updateSeq,
+      seq,
       events: eventsFor(events, seat),
       view,
       roster: this.roster(),
@@ -491,7 +565,6 @@ export class RoomCore {
   }
 
   private broadcastUpdate(events: GameEvent[]): void {
-    this.updateSeq++;
     for (const set of this.conns.values()) for (const c of set) this.sendUpdate(c, events);
   }
 

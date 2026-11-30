@@ -19,8 +19,8 @@ export interface PublicPlayer {
   nuki: TileId[];
   riichi: RiichiState;
   handCount: number;
-  /** 1행동 제한 시간 ms (이번 국에 시간 초과했으면 짧음) — 모두에게 공개 */
-  timeLimitMs: number;
+  /** 1행동 제한 시간 ms (이번 국에 시간 초과했으면 짧음) — 본인만. 남의 값은 null (선언 창 시간 초과 여부가 드러나지 않게) */
+  timeLimitMs: number | null;
   /** 지금 행동을 기다리는 중인지 (선언 창은 본인에게만 표시되므로 남의 창 대기는 false) */
   acting: boolean;
 }
@@ -89,7 +89,7 @@ export function getView(s: GameState, seat: Seat): GameView {
       nuki: p.nuki.slice(),
       riichi: p.riichi,
       handCount: p.hand.length,
-      timeLimitMs: timeLimitMs(s, i),
+      timeLimitMs: i === seat ? timeLimitMs(s, i) : null,
       acting: actingSeats.has(i),
     })),
     self: {
@@ -112,7 +112,8 @@ export function eventsFor(events: readonly GameEvent[], seat: Seat): GameEvent[]
   for (const e of events) {
     if (e.type === 'draw' && e.seat !== seat) {
       out.push({ type: 'draw', seat: e.seat, rinshan: e.rinshan });
-    } else if (e.type === 'yakumanTenpai' && e.seat !== seat) {
+    } else if ((e.type === 'yakumanTenpai' || (e.type === 'timeout' && e.inCall)) && e.seat !== seat) {
+      // 역만 연출과 선언 창 시간 초과는 본인에게만
       continue;
     } else {
       out.push(e);

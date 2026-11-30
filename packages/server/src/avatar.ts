@@ -17,6 +17,31 @@ const R2_PREFIX = 'avatars/';
 
 const EXT: Record<ImageType, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 
+/** 본문을 최대 max 바이트까지만 읽는다. 넘으면 즉시 중단하고 null (Content-Length 없는 분할 전송 대비) */
+async function readLimited(req: Request, max: number): Promise<Uint8Array | null> {
+  if (!req.body) return new Uint8Array();
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) {
+    out.set(c, off);
+    off += c.length;
+  }
+  return out;
+}
+
 /** 제공 주소의 키 형식: {userId}/{난수}.{확장자} */
 const KEY_RE = /^[0-9a-f-]{36}\/[A-Za-z0-9_-]{16,64}\.(png|jpg|webp)$/;
 
@@ -26,9 +51,9 @@ export async function handleUploadAvatar(req: Request, env: Env): Promise<Respon
 
   const declared = Number(req.headers.get('content-length') ?? '0');
   if (declared > AVATAR_MAX_BYTES) return error(413, 'too_large', '사진은 200KB 이하만 올릴 수 있습니다.');
-  const body = new Uint8Array(await req.arrayBuffer());
+  const body = await readLimited(req, AVATAR_MAX_BYTES);
+  if (body === null) return error(413, 'too_large', '사진은 200KB 이하만 올릴 수 있습니다.');
   if (body.length === 0) return error(400, 'empty', '사진 파일이 없습니다.');
-  if (body.length > AVATAR_MAX_BYTES) return error(413, 'too_large', '사진은 200KB 이하만 올릴 수 있습니다.');
   const type = sniffImage(body);
   if (!type) return error(415, 'bad_type', 'PNG·JPEG·WebP 사진만 올릴 수 있습니다.');
 

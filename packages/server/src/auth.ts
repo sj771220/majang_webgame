@@ -8,13 +8,20 @@ import { clientIp, error, getCookie, json, readJson } from './http.js';
  * - 입장할 때마다 ID/PW 로그인. 가입은 로그인 화면의 '회원가입' 버튼 → 가입 화면(ID·PW·PW 확인·닉네임)에서 따로 한다.
  * - 로그인 실패는 없는 ID·틀린 비밀번호 구분 없이 invalid_credentials 한 가지.
  * - 세션 토큰 32바이트 난수, D1에는 SHA-256 해시만 저장. 쿠키 HttpOnly·SameSite=Lax, 24시간.
- * - 로그인 실패 제한: ID별·IP별 5분에 10회.
+ * - 로그인 시도 제한: 5분에 ID별 10회, IP별 30회(같은 공유기로 여럿이 접속하는 경우를 고려해 IP는 넉넉히).
+ *   횟수를 먼저 올리고 확인하므로 동시에 여러 요청을 보내 우회할 수 없다. 로그인에 성공하면 그 ID의 횟수는 초기화.
+ * - 가입 제한: IP별 1시간에 10회.
  */
 
-export const SESSION_COOKIE = 'sid';
 export const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
-export const FAIL_WINDOW_MS = 5 * 60 * 1000;
-export const FAIL_LIMIT = 10;
+export const LOGIN_WINDOW_MS = 5 * 60 * 1000;
+export const LOGIN_LIMIT_PER_ID = 10;
+export const LOGIN_LIMIT_PER_IP = 30;
+export const SIGNUP_WINDOW_MS = 60 * 60 * 1000;
+export const SIGNUP_LIMIT_PER_IP = 10;
+
+/** 배포 환경(https)은 __Host- 접두사(다른 하위 도메인이 덮어쓸 수 없음), 로컬(http)은 일반 이름 */
+export const sessionCookieName = (env: Env): string => (env.COOKIE_SECURE === 'true' ? '__Host-sid' : 'sid');
 /** 없는 ID 로그인 시 시간 맞추기용 (어떤 비밀번호와도 일치하지 않는 고정 해시) */
 const DUMMY_HASH = 'pbkdf2$100000$Uzkd3LDcT947mvAMj5iadA==$ZgM3gVqzbL4o9XpuAVyWi2ZVeDC6P9nQDdhk/DIdMFM=';
 
@@ -40,7 +47,7 @@ export const validNickname = (s: unknown): s is string =>
 
 function sessionCookie(env: Env, token: string, maxAgeSec: number): string {
   const secure = env.COOKIE_SECURE === 'true' ? '; Secure' : '';
-  return `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSec}${secure}`;
+  return `${sessionCookieName(env)}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSec}${secure}`;
 }
 
 async function createSession(env: Env, userId: string): Promise<string> {
@@ -54,7 +61,7 @@ async function createSession(env: Env, userId: string): Promise<string> {
 }
 
 export async function getSessionUser(req: Request, env: Env): Promise<SessionUser | null> {
-  const token = getCookie(req, SESSION_COOKIE);
+  const token = getCookie(req, sessionCookieName(env));
   if (!token) return null;
   const row = await env.DB.prepare(
     `SELECT u.id, u.login_id, u.nickname, u.avatar_key FROM sessions s JOIN users u ON u.id = s.user_id
@@ -67,30 +74,40 @@ const publicUser = (u: SessionUser) => ({ id: u.id, loginId: u.loginId, nickname
 export const avatarUrl = (key: string | null): string | null => (key ? `/api/avatars/${key}` : null);
 
 // ---------------------------------------------------------------------------
-// 로그인 실패 제한
+// 시도 횟수 제한 (login_failures 테이블: key별 창 시작 시각·횟수)
 // ---------------------------------------------------------------------------
 
-async function isLimited(env: Env, keys: string[]): Promise<boolean> {
-  const now = Date.now();
-  for (const key of keys) {
-    const row = await env.DB.prepare('SELECT window_start, count FROM login_failures WHERE key = ?').bind(key).first<{ window_start: number; count: number }>();
-    if (row && now - row.window_start < FAIL_WINDOW_MS && row.count >= FAIL_LIMIT) return true;
-  }
-  return false;
+interface AttemptLimit {
+  key: string;
+  max: number;
+  windowMs: number;
 }
 
-async function recordFailure(env: Env, keys: string[]): Promise<void> {
+/** 시도 횟수를 먼저 1 올리고(원자적) 모든 한도 안이면 true. 동시 요청으로도 우회할 수 없다 */
+async function consumeAttempts(env: Env, limits: AttemptLimit[]): Promise<boolean> {
   const now = Date.now();
-  await env.DB.batch(
-    keys.map((key) =>
+  const results = await env.DB.batch(
+    limits.map((l) =>
       env.DB.prepare(
         `INSERT INTO login_failures (key, window_start, count) VALUES (?1, ?2, 1)
          ON CONFLICT(key) DO UPDATE SET
            count = CASE WHEN ?2 - window_start >= ?3 THEN 1 ELSE count + 1 END,
-           window_start = CASE WHEN ?2 - window_start >= ?3 THEN ?2 ELSE window_start END`,
-      ).bind(key, now, FAIL_WINDOW_MS),
+           window_start = CASE WHEN ?2 - window_start >= ?3 THEN ?2 ELSE window_start END
+         RETURNING count`,
+      ).bind(l.key, now, l.windowMs),
     ),
   );
+  return results.every((r, i) => ((r.results[0] as { count: number } | undefined)?.count ?? 0) <= limits[i]!.max);
+}
+
+/** 가끔(약 2%) 만료된 세션·시도 기록 정리 */
+async function maybeCleanup(env: Env): Promise<void> {
+  if (Math.random() > 0.02) return;
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(now),
+    env.DB.prepare('DELETE FROM login_failures WHERE window_start < ?').bind(now - SIGNUP_WINDOW_MS),
+  ]);
 }
 
 // ---------------------------------------------------------------------------
@@ -108,8 +125,13 @@ export async function handleLogin(req: Request, env: Env): Promise<Response> {
   if (!body || !validLoginId(body.loginId) || typeof body.password !== 'string') {
     return error(400, 'bad_request', 'ID 또는 비밀번호 형식이 올바르지 않습니다.');
   }
-  const keys = [`id:${body.loginId.toLowerCase()}`, `ip:${clientIp(req)}`];
-  if (await isLimited(env, keys)) return error(429, 'too_many_attempts', '로그인 시도가 너무 많습니다. 잠시 후 다시 시도하세요.');
+  const idKey = `id:${body.loginId.toLowerCase()}`;
+  const allowed = await consumeAttempts(env, [
+    { key: idKey, max: LOGIN_LIMIT_PER_ID, windowMs: LOGIN_WINDOW_MS },
+    { key: `ip:${clientIp(req)}`, max: Number(env.LOGIN_LIMIT_PER_IP ?? LOGIN_LIMIT_PER_IP), windowMs: LOGIN_WINDOW_MS },
+  ]);
+  if (!allowed) return error(429, 'too_many_attempts', '로그인 시도가 너무 많습니다. 잠시 후 다시 시도하세요.');
+  await maybeCleanup(env);
 
   const user = await env.DB.prepare('SELECT id, login_id, pw_hash, nickname, avatar_key FROM users WHERE login_id = ? COLLATE NOCASE')
     .bind(body.loginId)
@@ -117,10 +139,9 @@ export async function handleLogin(req: Request, env: Env): Promise<Response> {
   // 가입은 로그인 화면의 '회원가입' 버튼으로 따로 한다. 없는 ID와 틀린 비밀번호는 같은 응답으로 구분하지 않으며,
   // 응답 시간으로도 드러나지 않게 없는 ID일 때도 같은 무게의 해시 계산을 한 번 한다.
   const ok = await hasherFor(env, body.loginId).verify(body.password, user?.pw_hash ?? DUMMY_HASH);
-  if (!user || !ok) {
-    await recordFailure(env, keys);
-    return error(401, 'invalid_credentials', 'ID 또는 비밀번호가 올바르지 않습니다.');
-  }
+  if (!user || !ok) return error(401, 'invalid_credentials', 'ID 또는 비밀번호가 올바르지 않습니다.');
+  // 성공하면 그 ID의 시도 횟수 초기화 (IP 횟수는 유지)
+  await env.DB.prepare('DELETE FROM login_failures WHERE key = ?').bind(idKey).run();
   const token = await createSession(env, user.id);
   const su: SessionUser = { id: user.id, loginId: user.login_id, nickname: user.nickname, avatarKey: user.avatar_key };
   return json({ user: publicUser(su) }, 200, { 'set-cookie': sessionCookie(env, token, SESSION_TTL_MS / 1000) });
@@ -132,21 +153,31 @@ export async function handleSignup(req: Request, env: Env): Promise<Response> {
   if (!validPassword(body.password)) return error(400, 'bad_password', '비밀번호는 8~128자입니다.');
   if (!validNickname(body.nickname)) return error(400, 'bad_nickname', '닉네임은 1~12자입니다.');
 
+  const allowed = await consumeAttempts(env, [{ key: `signup:${clientIp(req)}`, max: Number(env.SIGNUP_LIMIT_PER_IP ?? SIGNUP_LIMIT_PER_IP), windowMs: SIGNUP_WINDOW_MS }]);
+  if (!allowed) return error(429, 'too_many_attempts', '가입 시도가 너무 많습니다. 잠시 후 다시 시도하세요.');
+
+  const taken = () => error(409, 'login_id_taken', '이미 사용 중인 ID입니다.');
   const exists = await env.DB.prepare('SELECT 1 FROM users WHERE login_id = ? COLLATE NOCASE').bind(body.loginId).first();
-  if (exists) return error(409, 'login_id_taken', '이미 사용 중인 ID입니다.');
+  if (exists) return taken();
 
   const id = crypto.randomUUID();
   const nickname = body.nickname.trim();
-  await env.DB.prepare('INSERT INTO users (id, login_id, pw_hash, nickname, created_at) VALUES (?, ?, ?, ?, ?)')
-    .bind(id, body.loginId, await hasherFor(env, body.loginId).hash(body.password), nickname, Date.now())
-    .run();
+  try {
+    await env.DB.prepare('INSERT INTO users (id, login_id, pw_hash, nickname, created_at) VALUES (?, ?, ?, ?, ?)')
+      .bind(id, body.loginId, await hasherFor(env, body.loginId).hash(body.password), nickname, Date.now())
+      .run();
+  } catch (e) {
+    // 같은 ID로 동시에 가입하면 위 확인을 둘 다 통과할 수 있다 → UNIQUE 위반은 409로
+    if (e instanceof Error && /UNIQUE/i.test(e.message)) return taken();
+    throw e;
+  }
   const token = await createSession(env, id);
   const su: SessionUser = { id, loginId: body.loginId, nickname, avatarKey: null };
   return json({ user: publicUser(su) }, 201, { 'set-cookie': sessionCookie(env, token, SESSION_TTL_MS / 1000) });
 }
 
 export async function handleLogout(req: Request, env: Env): Promise<Response> {
-  const token = getCookie(req, SESSION_COOKIE);
+  const token = getCookie(req, sessionCookieName(env));
   if (token) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256Hex(token)).run();
   return json({ ok: true }, 200, { 'set-cookie': sessionCookie(env, '', 0) });
 }

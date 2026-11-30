@@ -54,10 +54,9 @@ async function main() {
   const users = [];
   for (let i = 0; i < 4; i++) {
     const loginId = `smoke_${run}_${i}`;
-    const first = await api('/api/auth/login', { method: 'POST', body: { loginId, password: 'password123' } });
-    if (i === 0) users.firstFail = first;
+    if (i === 0) users.firstFail = await api('/api/auth/login', { method: 'POST', body: { loginId, password: 'password123' } });
     const signup = await api('/api/auth/signup', { method: 'POST', body: { loginId, password: 'password123', nickname: `스모크${i}` } });
-    if (i === 0) check(signup.status === 201 && signup.cookie?.startsWith('sid='), '가입 + 세션 쿠키');
+    if (i === 0) check(signup.status === 201 && /^(__Host-)?sid=/.test(signup.cookie ?? ''), `가입 + 세션 쿠키 (${signup.cookie?.split('=')[0]})`);
     users.push({ loginId, cookie: signup.cookie });
   }
   const wrong = await api('/api/auth/login', { method: 'POST', body: { loginId: users[0].loginId, password: 'wrong-password' } });

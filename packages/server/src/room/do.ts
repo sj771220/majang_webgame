@@ -5,6 +5,9 @@ import { randomHex, secureRandom } from '../crypto.js';
 import { recordGame } from '../db.js';
 import type { Env } from '../env.js';
 import { type Connection, type Member, type RoomMeta, type RoomStorage, RoomCore } from './core.js';
+import type { GameRecord } from './stats.js';
+
+const RECORD_RETRY_MS = 60_000;
 
 /**
  * 방 1개 = Durable Object 1개 (docs/server-spec.md 2·6·8장).
@@ -57,10 +60,36 @@ export class RoomDO extends DurableObject<Env> {
           }
         },
         onGameEnd: (record) => {
-          ctx.waitUntil(recordGame(env.DB, record).catch((e) => console.error('전적 기록 실패', e)));
+          // 먼저 객체 저장소에 남겨 두고 기록 시도. 실패하면 알람으로 성공할 때까지 재시도 (recordGame은 여러 번 실행해도 안전)
+          sql.exec("INSERT INTO meta (key, value) VALUES ('pending_record', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", JSON.stringify(record));
+          ctx.waitUntil(this.flushPendingRecord());
         },
       },
     );
+    // 이전에 기록하지 못한 결과가 남아 있으면 다시 시도
+    if (this.pendingRecord()) ctx.waitUntil(this.flushPendingRecord());
+  }
+
+  private pendingRecord(): GameRecord | null {
+    const row = this.ctx.storage.sql.exec<{ value: string }>("SELECT value FROM meta WHERE key = 'pending_record'").toArray()[0];
+    return row ? (JSON.parse(row.value) as GameRecord) : null;
+  }
+
+  private async flushPendingRecord(): Promise<void> {
+    const record = this.pendingRecord();
+    if (!record) return;
+    try {
+      await recordGame(this.env.DB, record);
+      this.ctx.storage.sql.exec("DELETE FROM meta WHERE key = 'pending_record'");
+    } catch (e) {
+      console.error('전적 기록 실패, 1분 뒤 재시도', e);
+      await this.ctx.storage.setAlarm(Date.now() + RECORD_RETRY_MS);
+    }
+  }
+
+  /** 전적 기록 재시도 알람 */
+  override async alarm(): Promise<void> {
+    await this.flushPendingRecord();
   }
 
   /** Worker → DO 내부 요청: /init (방 생성), /ws (WebSocket 연결, 인증된 사용자 정보는 헤더로) */

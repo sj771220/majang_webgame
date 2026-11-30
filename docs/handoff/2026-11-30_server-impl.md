@@ -80,3 +80,10 @@ node packages/server/scripts/smoke.mjs          # 다른 터미널에서, 19항�
 - **dev 배포: https://riichi-dev.riichi-server.workers.dev** — 실주소 스모크 30항목 반복 통과. GitHub Actions 첫 실행 통과.
 - 실배포에서 찾은 버그: 방 만든 사람보다 다른 참가자가 먼저 접속하면 방장이 바뀌던 문제 → 방장은 만든 사람 유지, 대기실이 비었을 때만 새로 들어온 사람이 방장. 단위 테스트 2개 추가.
 - 남은 것: production 배포(화면 연결 후), Actions 자동 배포용 API 토큰·Secrets(docs/deploy.md), http→https 자동 전환은 workers.dev에서 안 됨(초대 링크는 https로).
+
+## 추가 — 일괄 테스트·코드 점검 (같은 날 이어서)
+
+- 상세는 `docs/server-spec.md` 15-1장. 요약: 위장 지연을 진짜 창과 같은 2단계 전송으로, 선언 창 응답·시간 초과는 본인에게만, 재시작 복구 15초 유예, 방장 없는 대기실 방지, 전적 기록 멱등·소형 batch·알람 재시도, 로그인 ID 10회/IP 30회·원자적 카운트·가입 제한, `__Host-sid`.
+- 새 테스트: 방 서버 무작위 시험(`ROOM_FUZZ_GAMES`, 기본 6판), 전적 SQL을 Node 내장 SQLite + 실제 마이그레이션으로 실행(`test/db.test.ts`), 선언 창 정보 보호, 엔진 `previewUntilWindow`.
+- 테스트용 훅 `RoomHooks.testWall`(첫 국 산패 지정)과 엔진 테스트 도우미 `stackWall`을 서버 테스트에서도 사용.
+- 주의: `wrangler dev`를 강제 종료할 때는 workerd가 아니라 **부모 wrangler(npx) 프로세스**를 종료해야 다시 뜨지 않는다.

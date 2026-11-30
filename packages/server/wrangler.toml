@@ -13,6 +13,9 @@ compatibility_date = "2026-11-01"
 ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:8787"
 # 로컬(http)에서는 Secure 쿠키를 끈다
 COOKIE_SECURE = "false"
+# 스모크 테스트를 반복할 수 있게 IP별 시도 제한을 넉넉하게 (실서비스는 기본값: 로그인 30회/5분, 가입 10회/1시간)
+LOGIN_LIMIT_PER_IP = "300"
+SIGNUP_LIMIT_PER_IP = "500"
 
 [[durable_objects.bindings]]
 name = "ROOM"
@@ -46,6 +49,8 @@ name = "riichi-dev"
 [env.dev.vars]
 ALLOWED_ORIGINS = ""
 COOKIE_SECURE = "true"
+LOGIN_LIMIT_PER_IP = "300"
+SIGNUP_LIMIT_PER_IP = "500"
 
 [env.dev.assets]
 directory = "../client/dist"

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { kindOfId, makeRules, parseKinds } from '@riichi/rules';
 import {
   type Action, type GameState, type PlayerAction,
-  apply, autoAction, createGame, createRng, decoyDelayMs, eventsFor, getView, legalActions, makeConfig, runDisconnected, seatsToAct,
+  apply, autoAction, createGame, createRng, decoyDelayMs, eventsFor, getView, legalActions, makeConfig, previewUntilWindow, runDisconnected, seatsToAct,
   timeLimitMs,
 } from '../src/index.js';
 import { checkTileConservation, stackWall, totalPoints } from './helpers.js';
@@ -174,18 +174,52 @@ describe('선언 창 위장 지연', () => {
   });
 });
 
+describe('선언 창 정보 보호', () => {
+  it('선언 창 시간 초과 이벤트는 본인에게만', () => {
+    const { state } = createGame({ config: makeConfig(4), seed: 'x', wall: stackWall(4, RON_SETUP) });
+    const s1 = apply(state, { type: 'discard', seat: 0, tile: findTile(state, 0, '5s') }).state;
+    const r = apply(s1, { type: 'timeout', seat: 1 });
+    expect(r.events[0]).toEqual({ type: 'timeout', seat: 1, inCall: true });
+    expect(eventsFor(r.events, 1).some((e) => e.type === 'timeout')).toBe(true);
+    for (const seat of [0, 2, 3]) expect(eventsFor(r.events, seat).some((e) => e.type === 'timeout')).toBe(false);
+  });
+
+  it('위장용 미리보기: 창이 안 열리는 타패도 "창 열림 직후"처럼 보임 (쯔모 전 단계)', () => {
+    const { state } = createGame({ config: makeConfig(4), seed: 'x', wall: stackWall(4, RON_SETUP) });
+    const quiet: Action = { type: 'discard', seat: 0, tile: findTile(state, 0, '6z') };
+    const real = apply(state, quiet);
+    expect(real.state.phase).toBe('turn'); // 실제로는 창이 안 열림
+    const pv = previewUntilWindow(state, quiet);
+    expect(pv.events.map((e) => e.type)).toEqual(['discard']); // 다음 쯔모 이벤트 없음
+    expect(real.events.slice(0, pv.events.length)).toEqual(pv.events); // 실제 이벤트의 앞부분
+    for (const seat of [0, 1, 2, 3]) {
+      const v = getView(pv.state, seat);
+      expect(v.phase).toBe('waiting');
+      expect(v.turn).toBe(0);
+      expect(v.legal).toEqual([]);
+      expect(v.players[1]!.handCount).toBe(13);
+    }
+    // 진짜 창이 열린 경우 선택지 없는 사람이 보는 첫 화면과 같은 모양
+    const loud = apply(state, { type: 'discard', seat: 0, tile: findTile(state, 0, '5s') });
+    const a = getView(loud.state, 2);
+    const b = getView(pv.state, 2);
+    expect([a.phase, a.turn, a.pending, a.wallCount]).toEqual([b.phase, b.turn, b.pending, b.wallCount]);
+  });
+});
+
 describe('제한 시간', () => {
   it('기본 20초, 시간 초과하면 쯔모기리 후 그 국 동안 5초', () => {
     const { state } = createGame({ config: makeConfig(4), seed: 'x', wall: stackWall(4, RON_SETUP) });
     expect([0, 1, 2, 3].map((seat) => timeLimitMs(state, seat))).toEqual([20000, 20000, 20000, 20000]);
     const drawn = state.players[0]!.drawn;
     const r = apply(state, { type: 'timeout', seat: 0 });
-    expect(r.events[0]).toEqual({ type: 'timeout', seat: 0 });
+    expect(r.events[0]).toEqual({ type: 'timeout', seat: 0, inCall: false });
     const last = r.state.players[0]!.discards.at(-1)!;
     expect(last.tile).toBe(drawn);
     expect(last.tsumogiri).toBe(true);
     expect([0, 1, 2, 3].map((seat) => timeLimitMs(r.state, seat))).toEqual([5000, 20000, 20000, 20000]);
-    expect(getView(r.state, 2).players[0]!.timeLimitMs).toBe(5000); // 남에게도 보임
+    expect(getView(r.state, 0).players[0]!.timeLimitMs).toBe(5000); // 본인에게만
+    expect(getView(r.state, 2).players[0]!.timeLimitMs).toBeNull(); // 남의 제한 시간은 숨김
   });
 
   it('선언 창에서 시간 초과하면 패스 + 후리텐 + 5초', () => {

@@ -241,7 +241,7 @@ export type GameEvent =
   | { type: 'ryuukyoku'; result: RoundResult }
   | { type: 'connection'; seat: Seat; connected: boolean }
   /** 시간 초과로 자동 행동함 (이어서 그 행동의 이벤트가 따라온다) */
-  | { type: 'timeout'; seat: Seat }
+  | { type: 'timeout'; seat: Seat; inCall: boolean }
   | { type: 'gameEnd'; standings: FinalStanding[] };
 
 export interface ApplyResult {
