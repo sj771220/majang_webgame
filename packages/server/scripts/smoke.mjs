@@ -55,13 +55,15 @@ async function main() {
   for (let i = 0; i < 4; i++) {
     const loginId = `smoke_${run}_${i}`;
     const first = await api('/api/auth/login', { method: 'POST', body: { loginId, password: 'password123' } });
-    if (i === 0) check(first.status === 404 && first.data?.error === 'no_user', '처음 쓰는 ID → no_user (가입 화면으로)');
+    if (i === 0) users.firstFail = first;
     const signup = await api('/api/auth/signup', { method: 'POST', body: { loginId, password: 'password123', nickname: `스모크${i}` } });
     if (i === 0) check(signup.status === 201 && signup.cookie?.startsWith('sid='), '가입 + 세션 쿠키');
     users.push({ loginId, cookie: signup.cookie });
   }
   const wrong = await api('/api/auth/login', { method: 'POST', body: { loginId: users[0].loginId, password: 'wrong-password' } });
   check(wrong.status === 401, '틀린 비밀번호 거부');
+  check(users.firstFail.status === 401 && users.firstFail.data?.error === 'invalid_credentials' && JSON.stringify(users.firstFail.data) === JSON.stringify(wrong.data),
+    '없는 ID와 틀린 비밀번호는 같은 응답 (가입은 회원가입 버튼으로)');
   const login = await api('/api/auth/login', { method: 'POST', body: { loginId: users[0].loginId.toUpperCase(), password: 'password123' } });
   check(login.status === 200 && login.cookie, '로그인 (ID 대소문자 무시)');
   users[0].cookie = login.cookie;

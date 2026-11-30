@@ -47,7 +47,9 @@ Worker  (API 라우팅, 인증, 정적 리소스 제외)
 - 로그인 실패 제한: ID별·IP별 5분에 10회. 초과 시 잠시 거부.
 - 세션: 32바이트 난수 토큰. D1에는 SHA-256 해시만 저장. 쿠키 `HttpOnly; Secure; SameSite=Lax`, 만료 24시간.
 - 상태를 바꾸는 HTTP 요청(POST 등)과 WebSocket 업그레이드는 `Origin` 헤더를 확인한다.
-- **결정 필요 — 가입 방식**: 제안값 = 처음 쓰는 ID로 로그인하면 가입 화면(닉네임 입력, PW 확인)으로 넘어가 계정을 만든다.
+- **가입 방식 (확정, 2026-11-30)**: 로그인 화면에 **회원가입 버튼**을 두고, 가입 화면(ID·PW·PW 확인·닉네임)에서 따로 가입한다. 로그인 실패 후 가입 화면으로 자동 전환하지 않는다.
+  - 로그인 실패 응답은 없는 ID·틀린 비밀번호 구분 없이 `invalid_credentials` 하나(없는 ID도 같은 무게의 해시 계산을 거쳐 응답 시간으로도 구분 안 됨). 가입 시 중복 ID는 409로 알려 준다.
+  - 제작자 확인 사항: 비밀번호 찾기 없음(잊으면 관리자가 DB에서 초기화), 초대 링크 없이도 가입 가능(방 입장은 초대 링크 필요), 가입 화면에서 ID 중복 여부가 드러나는 것은 허용, 세션 쿠키 24시간 유지 + 화면은 초대 링크로 들어오면 항상 로그인 화면부터.
 
 ## 5. 방 수명 주기
 
@@ -196,7 +198,7 @@ yaku_stats   (user_id, mode, yaku_id, count, PRIMARY KEY(user_id, mode, yaku_id)
 
 ## 13. 결정 필요 목록 (제안값으로 진행 중)
 
-1. 가입 방식 — 제안: 처음 쓰는 ID면 가입 화면으로.
+1. 가입 방식 — **확정**: 로그인 화면의 회원가입 버튼으로 따로 가입 (4장).
 2. 방장 이탈 — 제안: 다음 참가자가 방장.
 3. 국 종료 후 진행 — 제안: 모두 확인 또는 15초.
 4. 사용자 설정 저장 위치 — 제안: D1 `users.settings_json`.
@@ -227,10 +229,10 @@ yaku_stats   (user_id, mode, yaku_id, count, PRIMARY KEY(user_id, mode, yaku_id)
 | 6 | 프로필 사진(R2): 업로드·검사·제공·삭제, 클라이언트 자르기·기본 아이콘 | 완료 | `src/avatar.ts`, `packages/client/src/avatar` |
 | 7 | 배포 파이프라인(dev/prod) | 완료: 자원 생성, **dev 배포(https://riichi-dev.riichi-server.workers.dev)·실주소 스모크 통과**, Actions CI 통과. production 배포·Actions 자동 배포(토큰)는 남음 | `wrangler.toml`, `.github/workflows/ci-deploy.yml`, `docs/deploy.md` |
 
-- 13장 "결정 필요" 1~4번은 제안값대로 구현됨: 처음 쓰는 ID → `no_user` 응답(가입 화면), 대기실 방장 이탈 시 다음 참가자, 국 결과는 전원 확인 또는 15초, 설정 저장은 아직 클라이언트(localStorage) — `users.settings_json` 컬럼만 준비.
+- 13장 "결정 필요" 1~4번 반영: 가입은 회원가입 버튼으로 따로(로그인 실패는 `invalid_credentials` 하나), 대기실 방장 이탈 시 다음 참가자, 국 결과는 전원 확인 또는 15초, 설정 저장은 아직 클라이언트(localStorage) — `users.settings_json` 컬럼만 준비.
 - 검증: 단위 테스트(`packages/server/test`), 로컬 런타임 스모크 테스트 30항목(프로필 사진 포함)(`node packages/server/scripts/smoke.mjs`), 서버 강제 재시작 후 진행 중 게임 복구(같은 자리 복귀) 확인.
 - HTTP API:
-  - `POST /api/auth/login` `{loginId, password}` → 200 / 404 `no_user` / 401 / 429
+  - `POST /api/auth/login` `{loginId, password}` → 200 / 401 `invalid_credentials` / 429
   - `POST /api/auth/signup` `{loginId, password, nickname}` → 201 / 409
   - `POST /api/auth/logout`, `GET /api/me`
   - `POST /api/rooms` `{mode: 3|4}` → `{roomId, inviteToken, invitePath}`

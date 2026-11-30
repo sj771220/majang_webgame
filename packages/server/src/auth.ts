@@ -5,7 +5,8 @@ import { clientIp, error, getCookie, json, readJson } from './http.js';
 
 /**
  * 계정·세션 (docs/server-spec.md 4장)
- * - 입장할 때마다 ID/PW 로그인. 처음 쓰는 ID면 로그인 응답이 no_user → 클라이언트가 가입 화면으로.
+ * - 입장할 때마다 ID/PW 로그인. 가입은 로그인 화면의 '회원가입' 버튼 → 가입 화면(ID·PW·PW 확인·닉네임)에서 따로 한다.
+ * - 로그인 실패는 없는 ID·틀린 비밀번호 구분 없이 invalid_credentials 한 가지.
  * - 세션 토큰 32바이트 난수, D1에는 SHA-256 해시만 저장. 쿠키 HttpOnly·SameSite=Lax, 24시간.
  * - 로그인 실패 제한: ID별·IP별 5분에 10회.
  */
@@ -14,6 +15,8 @@ export const SESSION_COOKIE = 'sid';
 export const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 export const FAIL_WINDOW_MS = 5 * 60 * 1000;
 export const FAIL_LIMIT = 10;
+/** 없는 ID 로그인 시 시간 맞추기용 (어떤 비밀번호와도 일치하지 않는 고정 해시) */
+const DUMMY_HASH = 'pbkdf2$100000$Uzkd3LDcT947mvAMj5iadA==$ZgM3gVqzbL4o9XpuAVyWi2ZVeDC6P9nQDdhk/DIdMFM=';
 
 export interface SessionUser {
   id: string;
@@ -111,12 +114,12 @@ export async function handleLogin(req: Request, env: Env): Promise<Response> {
   const user = await env.DB.prepare('SELECT id, login_id, pw_hash, nickname, avatar_key FROM users WHERE login_id = ? COLLATE NOCASE')
     .bind(body.loginId)
     .first<{ id: string; login_id: string; pw_hash: string; nickname: string; avatar_key: string | null }>();
-  // 처음 쓰는 ID → 가입 화면으로 (제안값, 스펙 13장 1번)
-  if (!user) return error(404, 'no_user', '등록되지 않은 ID입니다. 가입을 진행하세요.');
-
-  if (!(await hasherFor(env, body.loginId).verify(body.password, user.pw_hash))) {
+  // 가입은 로그인 화면의 '회원가입' 버튼으로 따로 한다. 없는 ID와 틀린 비밀번호는 같은 응답으로 구분하지 않으며,
+  // 응답 시간으로도 드러나지 않게 없는 ID일 때도 같은 무게의 해시 계산을 한 번 한다.
+  const ok = await hasherFor(env, body.loginId).verify(body.password, user?.pw_hash ?? DUMMY_HASH);
+  if (!user || !ok) {
     await recordFailure(env, keys);
-    return error(401, 'wrong_password', '비밀번호가 올바르지 않습니다.');
+    return error(401, 'invalid_credentials', 'ID 또는 비밀번호가 올바르지 않습니다.');
   }
   const token = await createSession(env, user.id);
   const su: SessionUser = { id: user.id, loginId: user.login_id, nickname: user.nickname, avatarKey: user.avatar_key };
