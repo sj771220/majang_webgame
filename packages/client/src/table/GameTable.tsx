@@ -112,15 +112,24 @@ export function GameTable({ data, gameOver, devMode, devInfo, onAction, onReady,
         </div>
 
         <div className="area-bottom my-area">
-          <div className="my-info">
-            <Nameplate p={view.players[me]!} member={memberOf(me)} wind={windOf(me)} dealer={me === view.dealer} acting={view.players[me]!.acting} shout={shouts[me]} />
-            {data.myDeadline !== null && <TimerBar deadline={data.myDeadline} total={view.players[me]!.timeLimitMs ?? 20000} now={now} />}
-            <Melds melds={view.players[me]!.melds} nuki={view.players[me]!.nuki} w={unit * 0.62} />
+          {/* 손패 위 한 줄: 왼쪽 이름표·타이머 / 가운데 행동 버튼·대기 / 오른쪽 울기·북 (손패 오른쪽 위에 고정) */}
+          <div className="hand-zone">
+            <div className="hand-top">
+              <div className="hand-top-left">
+                <Nameplate p={view.players[me]!} member={memberOf(me)} wind={windOf(me)} dealer={me === view.dealer} acting={view.players[me]!.acting} shout={shouts[me]} />
+                {data.myDeadline !== null && <TimerBar deadline={data.myDeadline} total={view.players[me]!.timeLimitMs ?? 20000} now={now} />}
+              </div>
+              <div className="hand-top-mid">
+                <ActionBar view={view} L={L} unit={unit} riichiMode={riichiMode} setRiichiMode={setRiichiMode} send={send} nameOf={nameOf} />
+                {error && <div className="note error pop-in">{error}</div>}
+                <WaitBar view={view} unit={unit} />
+              </div>
+              <div className="hand-top-right">
+                <Melds melds={view.players[me]!.melds} nuki={view.players[me]!.nuki} w={unit * 0.62} nukiLast />
+              </div>
+            </div>
+            <Hand view={view} L={L} unit={unit} riichiMode={riichiMode} send={send} />
           </div>
-          <ActionBar view={view} L={L} unit={unit} riichiMode={riichiMode} setRiichiMode={setRiichiMode} send={send} nameOf={nameOf} />
-          {error && <div className="note error pop-in">{error}</div>}
-          <WaitBar view={view} unit={unit} />
-          <Hand view={view} L={L} unit={unit} riichiMode={riichiMode} send={send} />
         </div>
       </div>
 
@@ -226,17 +235,18 @@ function Nameplate({ p, member, wind, dealer, acting, shout }: { p: PublicPlayer
   );
 }
 
-function Melds({ melds, nuki, w }: { melds: EngineMeld[]; nuki: TileId[]; w: number }) {
+function Melds({ melds, nuki, w, nukiLast }: { melds: EngineMeld[]; nuki: TileId[]; w: number; nukiLast?: boolean }) {
   if (melds.length === 0 && nuki.length === 0) return null;
+  const nukiBox = nuki.length > 0 && (
+    <div className="meld" title="북 뽑기">
+      {nuki.map((t) => (
+        <Tile key={t} art={faceNameOfId(t)} width={w} />
+      ))}
+    </div>
+  );
   return (
     <div className="melds">
-      {nuki.length > 0 && (
-        <div className="meld" title="북 뽑기">
-          {nuki.map((t) => (
-            <Tile key={t} art={faceNameOfId(t)} width={w} />
-          ))}
-        </div>
-      )}
+      {!nukiLast && nukiBox}
       {melds.map((m, i) => (
         <div key={i} className="meld">
           {m.tiles.map((t, j) => {
@@ -245,6 +255,7 @@ function Melds({ melds, nuki, w }: { melds: EngineMeld[]; nuki: TileId[]; w: num
           })}
         </div>
       ))}
+      {nukiLast && nukiBox}
     </div>
   );
 }
@@ -271,7 +282,7 @@ function TableCore({
 }) {
   const th = (rw * 4) / 3;
   const W = Math.ceil(rw * 6 + (th - rw) + 5 + 10); // 6장 + 리치 선언패 1장이 옆으로 누운 만큼 + 간격·여백
-  const H = Math.ceil((th + 1) * 4 + 10); // 4줄
+  const H = Math.ceil((th + 1) * 3 + 10); // 3줄 (셋째 줄은 길어지면 옆으로)
   const bySide = new Map<CoreSide, PublicPlayer>(view.players.map((p) => [posOf(p.seat), p]));
   const cell = (side: CoreSide, area: string) => {
     const p = bySide.get(side);
@@ -279,14 +290,20 @@ function TableCore({
       <div className="core-cell" style={{ gridArea: area }}>
         {p && (
           <div className="river-box" style={{ width: W, height: H, transform: `translate(-50%, -50%) rotate(${SIDE_ROT[side]}deg)` }} aria-label={`${windOf(p.seat)}가 버림패 ${p.discards.length}장`}>
-            {p.discards.map((d, i) => {
-              const isLast = last !== null && last.seat === p.seat && last.tile === d.tile && i === p.discards.length - 1;
-              return (
-                <span key={i} className={[d.calledBy !== undefined ? 'called' : '', isLast ? 'last' : ''].filter(Boolean).join(' ') || undefined}>
-                  <Tile art={faceNameOfId(d.tile)} width={rw} rotate={d.riichi ? 90 : 0} {...(d.tsumogiri ? { title: '쯔모기리' } : {})} />
-                </span>
-              );
-            })}
+            {/* 실제 마작처럼 6장씩 2줄, 셋째 줄부터는 옆으로 계속 이어진다 */}
+            {[p.discards.slice(0, 6), p.discards.slice(6, 12), p.discards.slice(12)].map((row, r) => (
+              <div key={r} className="river-row">
+                {row.map((d, j) => {
+                  const i = r * 6 + j;
+                  const isLast = last !== null && last.seat === p.seat && last.tile === d.tile && i === p.discards.length - 1;
+                  return (
+                    <span key={i} className={[d.calledBy !== undefined ? 'called' : '', isLast ? 'last' : ''].filter(Boolean).join(' ') || undefined}>
+                      <Tile art={faceNameOfId(d.tile)} width={rw} rotate={d.riichi ? 90 : 0} {...(d.tsumogiri ? { title: '쯔모기리' } : {})} />
+                    </span>
+                  );
+                })}
+              </div>
+            ))}
           </div>
         )}
       </div>
@@ -436,14 +453,10 @@ function Hand({ view, L, unit, riichiMode, send }: { view: GameView; L: Legal; u
   };
 
   return (
+    // 손패는 가운데 고정, 쯔모패는 오른쪽에 따로 (쯔모할 때 손패가 밀리지 않게)
     <div className="hand" aria-label="내 손패">
       {rest.map(tile)}
-      {drawn !== null && hand.includes(drawn) && (
-        <>
-          <span className="gap" />
-          {tile(drawn)}
-        </>
-      )}
+      {drawn !== null && hand.includes(drawn) && <span className="drawn-slot">{tile(drawn)}</span>}
     </div>
   );
 }
@@ -654,13 +667,13 @@ function YakumanToast({ data }: { data: TableData }) {
 function useTileUnit(n: number): { unit: number; rw: number } {
   const calc = () => {
     const unit = Math.round(Math.max(26, Math.min(54, window.innerWidth / 22, window.innerHeight / 15)));
-    // 세로: 위쪽 막대(60) + 맞은편 줄(4인 50) + 내 영역(이름표 줄 50 + 행동 버튼 52 + 손패 + 간격) 을 뺀 높이에 가운데 판+강(≈ 17×rw + 53)을 맞춘다
-    const bottom = unit * (4 / 3) + 10 + 50 + 52 + 24;
-    // 4인: 판+강 높이 ≈ 17×rw + 53 / 3인: 위쪽 강 줄이 없어 ≈ 11.7×rw + 38
-    const byH = n === 4 ? (window.innerHeight - 60 - 50 - bottom - 16 - 53) / 17 : (window.innerHeight - 60 - bottom - 16 - 38) / 11.7;
+    // 세로: 위쪽 막대(60) + 맞은편 줄(4인 50) + 내 영역(손패 위 한 줄 64 + 손패 + 간격)을 뺀 높이에 가운데 판+강을 맞춘다
+    const bottom = unit * (4 / 3) + 10 + 64 + 20;
+    // 강 3줄: 4인 판+강 높이 ≈ 14.4×rw + 56 / 3인(위쪽 강 없음) ≈ 10.4×rw + 43
+    const byH = n === 4 ? (window.innerHeight - 60 - 50 - bottom - 16 - 56) / 14.4 : (window.innerHeight - 60 - bottom - 16 - 43) / 10.4;
     // 가로: 양옆 이름표 자리(약 300px씩)를 남긴다
-    const byW = (window.innerWidth - 600 - 53) / 17;
-    return { unit, rw: Math.round(Math.max(16, Math.min(34, byH, byW))) };
+    const byW = (window.innerWidth - 600 - 56) / 14.4;
+    return { unit, rw: Math.round(Math.max(18, Math.min(52, byH, byW))) };
   };
   const [u, setU] = useState(calc);
   useEffect(() => {
