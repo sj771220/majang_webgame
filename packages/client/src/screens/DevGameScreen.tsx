@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { User } from '../api.js';
 import { LocalGame, type TableData } from '../room/localGame.js';
 import { GameTable } from '../table/GameTable.js';
+import { usePrefs } from '../settings/PrefsContext.js';
 
 /**
  * 개발자 모드: 누르면 바로 게임 시작. 나만 직접 치고, 나머지 2~3명은 쯔모기리 봇.
@@ -15,7 +16,10 @@ function devParams(mode: 3 | 4): { seed?: string; mySeat?: number } {
   return { ...(seed ? { seed } : {}), ...(Number.isInteger(seat) && seat >= 0 && seat < mode && q.has('seat') ? { mySeat: seat } : {}) };
 }
 export function DevGameScreen({ user, mode, onExit }: { user: User; mode: 3 | 4; onExit: () => void }) {
-  const [game] = useState(() => new LocalGame({ mode, me: { userId: user.id, nickname: user.nickname, avatarUrl: user.avatarUrl }, ...devParams(mode) }));
+  const { prefs } = usePrefs();
+  const [game] = useState(() => new LocalGame({ mode, me: { userId: user.id, nickname: user.nickname, avatarUrl: user.avatarUrl, voice: prefs.voice }, ...devParams(mode) }));
+  // 환경설정에서 보이스를 바꾸면 내 자리 보이스도 바로 바꿈
+  useEffect(() => game.setMyVoice(prefs.voice), [game, prefs.voice]);
   const [data, setData] = useState<TableData | null>(null);
 
   useEffect(() => {

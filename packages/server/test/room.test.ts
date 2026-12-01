@@ -487,3 +487,36 @@ describe('방 보관 기간', () => {
     x.core.disconnect(x.conns[0]!); // 끊김 이벤트가 뒤늦게 와도 오류 없음
   });
 });
+
+describe('발성 보이스', () => {
+  it('접속 시 계정 보이스, 없으면 기본값. 게임 중 바꾸면 다른 사람에게도 바로 반영', () => {
+    const storage = new MemoryStorage();
+    const clock = new FakeClock();
+    const core = new RoomCore(storage, clock, makeHooks().hooks);
+    core.init('room-v', 3, 'u0');
+    const conns = ['u0', 'u1', 'u2'].map((u) => new FakeConn(u));
+    core.connect(conns[0]!, { ...member('u0'), voice: 'milk' });
+    core.connect(conns[1]!, member('u1'));
+    core.connect(conns[2]!, { ...member('u2'), voice: 'boy' });
+    const lobby = conns[1]!.last('lobby')!;
+    expect(Object.fromEntries(lobby.members.map((m) => [m.userId, m.voice]))).toEqual({ u0: 'milk', u1: 'girl', u2: 'boy' });
+
+    send(core, conns[0]!, { type: 'start' });
+    conns.forEach((c) => c.clear());
+    send(core, conns[1]!, { type: 'voice', voice: 'sister' });
+    for (const c of conns) expect(c.last('update')!.roster.find((r) => r.userId === 'u1')!.voice).toBe('sister');
+    expect(storage.meta!.members.find((m) => m.userId === 'u1')!.voice).toBe('sister');
+
+    // 재접속해도 유지 (접속 정보에 보이스가 없으면 저장된 값 그대로)
+    core.disconnect(conns[1]!);
+    const back = new FakeConn('u1');
+    core.connect(back, member('u1'));
+    expect(back.last('update')!.roster.find((r) => r.userId === 'u1')!.voice).toBe('sister');
+  });
+
+  it('정해진 보이스가 아니면 거부', () => {
+    const x = setup(3);
+    send(x.core, x.conns[0]!, { type: 'voice', voice: 'robot' });
+    expect(x.conns[0]!.last('error')!.code).toBe('bad_message');
+  });
+});

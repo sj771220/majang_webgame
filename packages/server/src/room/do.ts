@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Action } from '@riichi/engine';
-import type { ServerMessage } from '@riichi/protocol';
+import { type ServerMessage, voiceIdSchema } from '@riichi/protocol';
 import { randomHex, secureRandom } from '../crypto.js';
 import { recordGame } from '../db.js';
 import type { Env } from '../env.js';
@@ -151,6 +151,8 @@ export class RoomDO extends DurableObject<Env> {
         nickname: decodeURIComponent(req.headers.get('x-user-nickname') ?? ''),
         avatarUrl: req.headers.get('x-user-avatar') || null,
       };
+      const voice = voiceIdSchema.safeParse(req.headers.get('x-user-voice'));
+      if (voice.success) user.voice = voice.data;
       const pair = new WebSocketPair();
       const [client, server] = [pair[0], pair[1]];
       server.accept();

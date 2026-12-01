@@ -1,5 +1,6 @@
 import type { UserSettings } from '@riichi/protocol';
 import type { TileSettings, TileTheme } from '../tiles/resolve.js';
+import type { Prefs } from './PrefsContext.js';
 
 /**
  * 계정 설정(서버 /api/me/settings) ↔ 화면 설정 동기화 (docs/server-spec.md 9장).
@@ -7,17 +8,32 @@ import type { TileSettings, TileTheme } from '../tiles/resolve.js';
  * - 화면에서 바꾸면 잠시 모아서(0.6초) 계정에 저장. 서버에서 받은 값을 적용한 것은 다시 보내지 않는다.
  * - 이 빌드가 모르는 커스텀 옵션 ID(다른 버전에서 켠 것)는 지우지 않고 그대로 보존한다.
  * - 화료 연출(ronEffect/tsumoEffect)은 아직 화면이 없으므로 서버 값을 그대로 유지한다.
+ * - 화면 쪽 설정 = 패(TileSettings) + 보이스·소리(Prefs).
  */
+
+export interface LocalSettings {
+  tile: TileSettings;
+  prefs: Prefs;
+}
 
 export type SyncStatus = 'loading' | 'saved' | 'saving' | 'error' | 'loadFailed';
 
-export function toTileSettings(s: UserSettings, knownIds: ReadonlySet<string>): TileSettings {
-  return { theme: s.tileTheme as TileTheme, customEnabled: s.customTiles.filter((id) => knownIds.has(id)) };
+export function toLocalSettings(s: UserSettings, knownIds: ReadonlySet<string>): LocalSettings {
+  return {
+    tile: { theme: s.tileTheme as TileTheme, customEnabled: s.customTiles.filter((id) => knownIds.has(id)) },
+    prefs: { voice: s.voice, sound: { ...s.sound } },
+  };
 }
 
-export function toUserSettings(tile: TileSettings, base: UserSettings, knownIds: ReadonlySet<string>): UserSettings {
+export function toUserSettings(local: LocalSettings, base: UserSettings, knownIds: ReadonlySet<string>): UserSettings {
   const unknownKept = base.customTiles.filter((id) => !knownIds.has(id));
-  return { ...base, tileTheme: tile.theme, customTiles: [...new Set([...tile.customEnabled, ...unknownKept])] };
+  return {
+    ...base,
+    tileTheme: local.tile.theme,
+    customTiles: [...new Set([...local.tile.customEnabled, ...unknownKept])],
+    voice: local.prefs.voice,
+    sound: { ...local.prefs.sound },
+  };
 }
 
 const same = (a: UserSettings, b: UserSettings) => JSON.stringify(a) === JSON.stringify(b);
@@ -26,7 +42,7 @@ export interface SyncDeps {
   get(): Promise<UserSettings>;
   put(s: UserSettings): Promise<UserSettings>;
   /** 계정 설정을 화면에 적용 */
-  apply(tile: TileSettings): void;
+  apply(local: LocalSettings): void;
   knownIds: ReadonlySet<string>;
   onStatus(s: SyncStatus): void;
   setTimer(ms: number, cb: () => void): () => void;
@@ -50,7 +66,7 @@ export class SettingsSyncer {
       const s = await this.deps.get();
       if (this.stopped) return;
       this.server = s;
-      this.deps.apply(toTileSettings(s, this.deps.knownIds));
+      this.deps.apply(toLocalSettings(s, this.deps.knownIds));
       this.deps.onStatus('saved');
     } catch {
       // 불러오지 못하면 계정 값을 덮어쓰지 않도록 저장도 하지 않는다(이 브라우저에만 유지)
@@ -59,10 +75,10 @@ export class SettingsSyncer {
   }
 
   /** 화면 설정이 바뀔 때마다 호출 (서버 값을 적용한 직후의 호출은 차이가 없어 무시됨) */
-  localChanged(tile: TileSettings): void {
+  localChanged(local: LocalSettings): void {
     if (this.stopped || !this.server) return;
     const base = this.pending ?? this.server;
-    const next = toUserSettings(tile, base, this.deps.knownIds);
+    const next = toUserSettings(local, base, this.deps.knownIds);
     if (same(next, base)) return;
     this.pending = next;
     this.deps.onStatus('saving');

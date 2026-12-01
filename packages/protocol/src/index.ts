@@ -33,6 +33,16 @@ export const playerActionSchema = z.discriminatedUnion('type', [
 ]);
 
 // ---------------------------------------------------------------------------
+// 발성 보이스 (퐁·치·깡·리치·론·쯔모). 각자 고른 보이스가 다른 사람 화면에서도 그 사람 목소리로 들린다.
+// 음원은 packages/client/public/sounds (저작권상 저장소에 넣지 않음 — README 참고)
+// ---------------------------------------------------------------------------
+
+export const VOICE_IDS = ['girl', 'boy', 'sister', 'milk', 'tstudio'] as const;
+export type VoiceId = (typeof VOICE_IDS)[number];
+export const DEFAULT_VOICE: VoiceId = 'girl';
+export const voiceIdSchema = z.enum(VOICE_IDS);
+
+// ---------------------------------------------------------------------------
 // C → S
 // ---------------------------------------------------------------------------
 
@@ -47,6 +57,8 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal('ready') }),
   /** 방장만, 대기실에서 게임 시작 */
   z.object({ ...base, type: z.literal('start') }),
+  /** 내 발성 보이스 변경 (게임 중에도 바로 반영 — 다른 사람에게 이 보이스로 들림) */
+  z.object({ ...base, type: z.literal('voice'), voice: voiceIdSchema }),
 ]);
 
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
@@ -72,6 +84,8 @@ export interface RoomMember {
   nickname: string;
   avatarUrl: string | null;
   connected: boolean;
+  /** 이 사람이 고른 발성 보이스 (다른 사람 화면에서도 이 목소리로 재생) */
+  voice: VoiceId;
   /** 게임 시작 후 배정된 자리 (대기실에서는 null) */
   seat: Seat | null;
 }
@@ -152,6 +166,19 @@ export const userSettingsSchema = z.strictObject({
   customTiles: z.array(optionId).max(50).default([]),
   ronEffect: winEffectSchema.prefault({}),
   tsumoEffect: winEffectSchema.prefault({}),
+  /** 내 발성 보이스 (다른 사람에게도 이 목소리로 들림) */
+  voice: voiceIdSchema.default(DEFAULT_VOICE),
+  /** 소리 (이 계정의 내 화면에만) */
+  sound: z
+    .strictObject({
+      /** 전체 음량 0~100 */
+      volume: z.number().int().min(0).max(100).default(70),
+      /** 발성(퐁·론 등) 듣기 */
+      voices: z.boolean().default(true),
+      /** 효과음(타패·점봉 등) 듣기 */
+      effects: z.boolean().default(true),
+    })
+    .prefault({}),
 });
 
 export type UserSettings = z.output<typeof userSettingsSchema>;

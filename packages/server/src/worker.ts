@@ -4,6 +4,7 @@ import { getStats } from './db.js';
 import type { Env } from './env.js';
 import { error, json, originAllowed, readJson } from './http.js';
 import { handleGetSettings, handlePutSettings } from './settings.js';
+import { readStoredSettings } from '@riichi/protocol';
 
 export { RoomDO } from './room/do.js';
 export { CryptoDO } from './cryptoDo.js';
@@ -93,13 +94,19 @@ async function connectRoom(req: Request, env: Env, roomId: string): Promise<Resp
   const user = await getSessionUser(req, env);
   if (!user) return error(401, 'unauthorized', '로그인이 필요합니다.');
   // 없는 방·보관 기간이 지나 삭제된 방은 객체를 깨우지 않고 거부
-  const room = await env.DB.prepare('SELECT 1 FROM rooms WHERE id = ?').bind(roomId).first();
-  if (!room) return error(404, 'no_room', '방이 없거나 삭제되었습니다.');
+  const [room, settingsRow] = await env.DB.batch([
+    env.DB.prepare('SELECT 1 FROM rooms WHERE id = ?').bind(roomId),
+    env.DB.prepare('SELECT settings_json FROM users WHERE id = ?').bind(user.id),
+  ]);
+  if (!room?.results.length) return error(404, 'no_room', '방이 없거나 삭제되었습니다.');
+  // 발성 보이스는 계정 설정에서 (다른 사람 화면에서도 이 목소리로 재생)
+  const voice = readStoredSettings((settingsRow?.results[0] as { settings_json?: string } | undefined)?.settings_json).voice;
 
   const headers = new Headers(req.headers);
   headers.set('x-user-id', user.id);
   headers.set('x-user-nickname', encodeURIComponent(user.nickname));
   headers.set('x-user-avatar', avatarUrl(user.avatarKey) ?? '');
+  headers.set('x-user-voice', voice);
   const stub = env.ROOM.get(env.ROOM.idFromName(roomId));
   return stub.fetch(new Request('https://room/ws', { headers }));
 }

@@ -31,7 +31,15 @@ describe('사용자 설정', () => {
     expect(DEFAULT_USER_SETTINGS).toEqual({
       tileTheme: 'regular', customTiles: [],
       ronEffect: { text: null, sticker: null }, tsumoEffect: { text: null, sticker: null },
+      voice: 'girl', sound: { volume: 70, voices: true, effects: true },
     });
+  });
+
+  it('보이스·소리: 정해진 보이스만, 음량 0~100', () => {
+    expect(parseUserSettings({ voice: 'milk', sound: { volume: 0, voices: false } })).toMatchObject({ voice: 'milk', sound: { volume: 0, voices: false, effects: true } });
+    expect(parseUserSettings({ voice: 'robot' })).toBeNull();
+    expect(parseUserSettings({ sound: { volume: 101 } })).toBeNull();
+    expect(parseUserSettings({ sound: { volume: 50.5 } })).toBeNull();
   });
 
   it('올바른 값은 그대로, 중복 커스텀 ID는 하나로', () => {
@@ -39,6 +47,7 @@ describe('사용자 설정', () => {
     expect(s).toEqual({
       tileTheme: 'black', customTiles: ['a', 'b-1'],
       ronEffect: { text: 'kaboom', sticker: null }, tsumoEffect: { text: null, sticker: null },
+      voice: 'girl', sound: { volume: 70, voices: true, effects: true },
     });
   });
 

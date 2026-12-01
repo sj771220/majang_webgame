@@ -3,7 +3,7 @@ import {
   apply, autoAction, createGame, decoyDelayMs, eventsFor, getView, makeConfig, previewUntilWindow, seatsToAct, timeLimitMs,
 } from '@riichi/engine';
 import {
-  PROTOCOL_VERSION, type ErrorCode, type RoomMember, type RoomStatus, type ServerMessage,
+  DEFAULT_VOICE, PROTOCOL_VERSION, type ErrorCode, type RoomMember, type RoomStatus, type ServerMessage, type VoiceId,
   parseClientMessage, toEngineAction,
 } from '@riichi/protocol';
 import type { GameRecord } from './stats.js';
@@ -25,6 +25,8 @@ export interface Member {
   userId: string;
   nickname: string;
   avatarUrl: string | null;
+  /** 발성 보이스 (접속 시 계정 설정, 게임 중 'voice' 메시지로 변경). 예전 기록에는 없음 */
+  voice?: VoiceId;
 }
 
 export interface RoomMeta {
@@ -239,6 +241,7 @@ export class RoomCore {
       const me = m.members.find((x) => x.userId === user.userId)!;
       me.nickname = user.nickname;
       me.avatarUrl = user.avatarUrl;
+      if (user.voice) me.voice = user.voice;
     }
 
     const set = this.conns.get(user.userId) ?? new Set();
@@ -306,6 +309,16 @@ export class RoomCore {
         return this.start(conn);
       case 'ready':
         return this.ready(conn);
+      case 'voice': {
+        // 게임 중에도 바로 반영: 대기실 목록·다음 업데이트의 roster에 실려 다른 사람 화면에서 이 목소리로 재생
+        const me = m.members.find((x) => x.userId === conn.userId)!;
+        if (me.voice === msg.voice) return;
+        me.voice = msg.voice;
+        this.storage.saveMeta(m);
+        this.broadcastLobby();
+        if (this.state && !this.paused) for (const c of this.conns.values()) for (const x of c) this.sendUpdate(x, []);
+        return;
+      }
       case 'action': {
         if (m.status !== 'playing' || !this.state) return this.reject(conn, 'not_ready', '게임 중이 아닙니다.', false, msg.reqId);
         if (this.paused) return this.reject(conn, 'not_ready', '잠시 후 다시 시도하세요.', false, msg.reqId);
@@ -557,7 +570,7 @@ export class RoomCore {
 
   private members(): RoomMember[] {
     const m = this.meta!;
-    return m.members.map((x) => ({ ...x, connected: this.isOnline(x.userId), seat: this.seatOf(x.userId) }));
+    return m.members.map((x) => ({ ...x, voice: x.voice ?? DEFAULT_VOICE, connected: this.isOnline(x.userId), seat: this.seatOf(x.userId) }));
   }
 
   private roster(): RoomMember[] {

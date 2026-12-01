@@ -100,6 +100,11 @@ node scripts/reset-password.mjs <로그인ID> --env local            # 로컬 DB
 - 로그인은 되는데 다른 기능이 401: 배포 환경은 `COOKIE_SECURE = "true"`라 https에서만 쿠키가 저장된다(workers.dev는 https).
 - 다른 도메인에서 API를 호출해야 하면 해당 환경의 `ALLOWED_ORIGINS`에 추가(같은 주소에서 쓰면 필요 없음).
 
+## 소리 파일 (저장소에 없음)
+
+- 소리 파일은 이용 조건상 공개 저장소에 넣지 않는다. 배포하는 PC의 `packages/client/public/sounds/`에 직접 받아 두면 `pnpm deploy:dev`/`deploy:prod` 빌드에 함께 들어간다(받는 방법은 그 폴더의 README.md).
+- **GitHub Actions로 배포하면 소리 파일이 빠진다**(저장소에 없으므로). 자동 배포를 켜기 전에 소리 파일을 R2 등 비공개 저장소에서 받아 오는 단계를 추가해야 한다.
+
 ## 현재 상태 (2026-12-01)
 
 - Cloudflare 계정 서브도메인: `riichi-server.workers.dev`

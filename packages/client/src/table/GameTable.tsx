@@ -7,6 +7,7 @@ import type { TableData } from '../room/localGame.js';
 import { SettingsDialog } from '../settings/SettingsDialog.js';
 import { BACK, Tile, faceNameOfId } from '../tiles/index.js';
 import { Button, Paper } from '../ui/components.js';
+import { useTableSounds } from '../sound/useTableSounds.js';
 import './table.css';
 
 /**
@@ -43,6 +44,7 @@ export function GameTable({ data, gameOver, devMode, devInfo, onAction, onReady,
   const [readySent, setReadySent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const shouts = useShouts(data);
+  useTableSounds(data);
   const now = useNow(data.myDeadline !== null || data.nextRoundAt !== null);
 
   // 새 화면이 오면 리치 선택·확인 상태 초기화

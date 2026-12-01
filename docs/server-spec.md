@@ -91,11 +91,13 @@ Worker  (API 라우팅, 인증, 정적 리소스 제외)
 | C→S | `action` | `PlayerAction` 1개 + 클라이언트 요청 번호 |
 | C→S | `ready` | 국 결과 확인(다음 국으로) |
 | C→S | `start` | 방장만, 대기실에서 시작 |
+| C→S | `voice` | 내 발성 보이스 변경(`VOICE_IDS`). 게임 중에도 바로 반영 — 대기실 목록·`update.roster`의 `voice`로 모두에게 전달 (2026-12-01) |
 | S→C | `lobby` | 참가자 목록·방장·인원 |
 | S→C | `update` | `seq`(서버 순번), `events`(eventsFor 결과), `view`(getView 결과), 행동별 마감 시각 |
 | S→C | `error` | 거부 사유(불가능한 행동, 권한 없음 등) |
 | S→C | `gameOver` | 최종 순위·점수 |
 
+- 참가자 정보(`RoomMember`)에 `voice`(발성 보이스)가 들어 있다. 접속 시 Worker가 계정 설정(`users.settings_json`의 `voice`)을 `x-user-voice`로 넘기고, 클라이언트는 접속할 때마다 `voice` 메시지도 보낸다. 발성은 **행동한 사람의 보이스**로 각자 화면에서 재생(음량·켜기/끄기는 각자 설정).
 - `seq`가 건너뛰면 클라이언트는 연결을 다시 맺어 최신 `view`를 받는다(애니메이션은 생략하고 화면만 맞춤).
 - 연결 유지 핑: `setWebSocketAutoResponse`는 Hibernation WebSocket 전용이라 1차 구현(일반 WebSocket + 메모리 타이머)에서는 쓰지 않는다. Hibernation 전환 시 함께 적용.
 

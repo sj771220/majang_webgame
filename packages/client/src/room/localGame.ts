@@ -3,7 +3,7 @@ import {
   type Action, type GameEvent, type GameState, type GameView, type PlayerAction, type Seat,
 } from '@riichi/engine';
 import type { FinalStanding } from '@riichi/engine';
-import type { RoomMember } from '@riichi/protocol';
+import { DEFAULT_VOICE, VOICE_IDS, type RoomMember, type VoiceId } from '@riichi/protocol';
 
 /**
  * 개발자 모드: 서버 없이 브라우저에서 엔진을 직접 돌린다 (CLAUDE.md 4단계 "로컬에서 엔진을 직접 돌려 플레이").
@@ -41,7 +41,7 @@ export const BOT_NAMES = ['봇 하나', '봇 둘', '봇 셋'];
 
 export interface LocalGameOptions {
   mode: 3 | 4;
-  me: { userId: string; nickname: string; avatarUrl: string | null };
+  me: { userId: string; nickname: string; avatarUrl: string | null; voice?: VoiceId };
   /** 봇이 쯔모기리하기까지 기다리는 시간 (보기 좋게) */
   botDelayMs?: number;
   /** 제한 시간 사용 (기본 사용) */
@@ -83,15 +83,29 @@ export class LocalGame {
     this.useTimeLimit = opts.timeLimit ?? true;
     this.seat = opts.mySeat ?? Math.floor(Math.random() * opts.mode);
     let bot = 0;
+    // 봇은 내 보이스와 겹치지 않는 보이스를 차례로 (발성이 누구 것인지 구분되게)
+    const myVoice = opts.me.voice ?? DEFAULT_VOICE;
+    const botVoices = VOICE_IDS.filter((v) => v !== myVoice);
     this.roster = Array.from({ length: opts.mode }, (_, seat) =>
       seat === this.seat
-        ? { ...opts.me, connected: true, seat }
-        : { userId: `bot-${seat}`, nickname: BOT_NAMES[bot++]!, avatarUrl: null, connected: true, seat },
+        ? { ...opts.me, voice: myVoice, connected: true, seat }
+        : { userId: `bot-${seat}`, nickname: BOT_NAMES[bot]!, avatarUrl: null, voice: botVoices[bot++ % botVoices.length]!, connected: true, seat },
     );
     this.seed = opts.seed ?? randomSeed();
     const created = createGame({ config: makeConfig(opts.mode), seed: this.seed });
     this.state = created.state;
     this.pending.push(...created.events);
+  }
+
+  /** 내 보이스 변경 (다음 화면 갱신부터 반영) */
+  setMyVoice(voice: VoiceId): void {
+    const me = this.roster.find((r) => r.seat === this.seat);
+    if (!me || me.voice === voice) return;
+    me.voice = voice;
+    if (!this.snapshot) return;
+    // 이벤트 없는 갱신 (소리는 나지 않고 자리 정보만 바뀜)
+    this.snapshot = { ...this.snapshot, seq: ++this.seq, events: [], roster: this.roster.map((r) => ({ ...r })) };
+    for (const fn of this.listeners) fn(this.snapshot);
   }
 
   get current(): TableData | null {

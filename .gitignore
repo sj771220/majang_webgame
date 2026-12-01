@@ -3,3 +3,7 @@ dist
 *.tsbuildinfo
 .wrangler
 .dev.vars
+
+# 소리 파일: 이용 조건상 재배포 금지라 공개 저장소에 넣지 않는다 (받는 방법은 packages/client/public/sounds/README.md)
+packages/client/public/sounds/*
+!packages/client/public/sounds/README.md

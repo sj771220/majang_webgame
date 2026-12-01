@@ -7,6 +7,7 @@ import { SettingsDialog } from '../settings/SettingsDialog.js';
 import { GameTable } from '../table/GameTable.js';
 import { Button, Note, Paper, TableScatter } from '../ui/components.js';
 import { Crown, Scribble, Sparkle, TileDoodle } from '../ui/doodles.js';
+import { usePrefs } from '../settings/PrefsContext.js';
 
 const SEAT_WIND = ['동', '남', '서', '북'] as const;
 const SLOT_COLORS = ['var(--pop-yellow)', 'var(--pop-mint)', 'var(--pop-pink)', 'var(--pop-blue)'];
@@ -28,6 +29,11 @@ export function LobbyScreen({ user, inviteToken, onLeave }: { user: User; invite
   }, [inviteToken]);
 
   const room = useRoom(roomId);
+  // 내 보이스를 서버에 알림 (접속할 때마다·환경설정에서 바꿀 때마다 — 다른 사람 화면에서도 이 목소리로 재생)
+  const { prefs } = usePrefs();
+  useEffect(() => {
+    if (room.conn === 'open') room.send({ v: PROTOCOL_VERSION, type: 'voice', voice: prefs.voice });
+  }, [room.conn, prefs.voice, room.send]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const reqId = useRef(0);
 

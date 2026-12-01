@@ -3,6 +3,10 @@ import { createPortal } from 'react-dom';
 import { TILE_THEMES, Tile, useTileSettings } from '../tiles/index.js';
 import { useSettingsSyncStatus } from './AccountSettingsSync.js';
 import type { SyncStatus } from './accountSettings.js';
+import { VOICE_IDS } from '@riichi/protocol';
+import { usePrefs } from './PrefsContext.js';
+import { VOICE_LABELS, sfxUrl, voiceUrl } from '../sound/manifest.js';
+import { soundPlayer } from '../sound/player.js';
 import { Button, Paper } from '../ui/components.js';
 
 const THEME_LABEL = { regular: '일반', black: '블랙' } as const;
@@ -18,11 +22,14 @@ const SYNC_TEXT: Record<SyncStatus, string> = {
 /**
  * 환경설정 (대기실·게임 화면 공통).
  * - 지금 바꿀 수 있는 것: 패 스타일(일반/블랙), 패 커스텀 옵션 — 계정에 저장(기기를 바꿔도 유지), 본인 화면에만 적용.
- * - 효과음·화료 연출은 자리만 만들어 둠(준비 중).
+ * - 발성 보이스(내가 울거나 화료할 때 모두에게 이 목소리로 들림), 음량·발성·효과음 켜기/끄기 — 계정에 저장.
+ * - 화료 연출은 자리만 만들어 둠(준비 중).
  */
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const { settings, options, setTheme, setCustom } = useTileSettings();
   const sync = useSettingsSyncStatus();
+  const { prefs, setVoice, setSound } = usePrefs();
+  const vol = prefs.sound.volume / 100;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -74,10 +81,55 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="settings-row">
-          <strong>효과음</strong>
-          <span className="muted" style={{ fontSize: 17 }}>
-            준비 중입니다.
+          <strong>발성 보이스</strong>
+          <span className="muted" style={{ fontSize: 16 }}>
+            내가 퐁·치·깡·리치·론·쯔모를 할 때 다른 참가자에게도 이 목소리로 들립니다. 누르면 미리 들어 봅니다.
           </span>
+          <div className="toggle-group">
+            {VOICE_IDS.map((v) => (
+              <Button
+                key={v}
+                small
+                color={prefs.voice === v ? 'red' : 'paper'}
+                aria-pressed={prefs.voice === v}
+                onClick={() => {
+                  setVoice(v);
+                  void soundPlayer.play(voiceUrl(v, 'ron'), Math.max(vol, 0.3));
+                }}
+              >
+                {VOICE_LABELS[v]}
+              </Button>
+            ))}
+          </div>
+        </div>
+
+        <div className="settings-row">
+          <strong>소리</strong>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span>음량</span>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={prefs.sound.volume}
+              aria-label="음량"
+              onChange={(e) => setSound({ volume: Number(e.target.value) })}
+              onPointerUp={() => void soundPlayer.play(sfxUrl('discard'), (prefs.sound.volume / 100) * 0.8)}
+              style={{ flex: 1 }}
+            />
+            <span style={{ width: 40, textAlign: 'right' }}>{prefs.sound.volume}</span>
+          </label>
+          <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}>
+            <label className="check">
+              <input type="checkbox" checked={prefs.sound.voices} onChange={(e) => setSound({ voices: e.target.checked })} />
+              <span>발성 듣기</span>
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={prefs.sound.effects} onChange={(e) => setSound({ effects: e.target.checked })} />
+              <span>효과음 듣기 (타패·점봉 등)</span>
+            </label>
+          </div>
         </div>
 
         <div className="settings-row" style={{ borderBottom: 'none' }}>
@@ -86,6 +138,10 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             준비 중입니다.
           </span>
         </div>
+
+        <p className="muted" style={{ fontSize: 14, margin: '8px 0 0' }}>
+          소리 출처: 마작 보이스 세트(天川みるく) · 효과음·내레이터 보이스 T-STUDIO(tnosite.com)
+        </p>
 
         <Button block onClick={onClose} style={{ marginTop: 10 }}>
           닫기
