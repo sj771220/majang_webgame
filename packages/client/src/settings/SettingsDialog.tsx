@@ -1,18 +1,28 @@
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { TILE_THEMES, Tile, useTileSettings } from '../tiles/index.js';
+import { useSettingsSyncStatus } from './AccountSettingsSync.js';
+import type { SyncStatus } from './accountSettings.js';
 import { Button, Paper } from '../ui/components.js';
 
 const THEME_LABEL = { regular: '일반', black: '블랙' } as const;
 
+const SYNC_TEXT: Record<SyncStatus, string> = {
+  loading: '계정 설정을 불러오는 중입니다.',
+  saving: '계정에 저장하는 중입니다.',
+  saved: '설정은 계정에 저장되며 본인 화면에만 적용됩니다.',
+  error: '계정에 저장하지 못했습니다. 다음에 바꿀 때 다시 저장합니다.',
+  loadFailed: '계정 설정을 불러오지 못해 이 브라우저에만 저장됩니다.',
+};
+
 /**
  * 환경설정 (대기실·게임 화면 공통).
- * - 지금 바꿀 수 있는 것: 패 스타일(일반/블랙), 패 커스텀 옵션 — 이 브라우저에 저장, 본인 화면에만 적용.
+ * - 지금 바꿀 수 있는 것: 패 스타일(일반/블랙), 패 커스텀 옵션 — 계정에 저장(기기를 바꿔도 유지), 본인 화면에만 적용.
  * - 효과음·화료 연출은 자리만 만들어 둠(준비 중).
- * - 계정에 저장(users.settings_json)할지는 아직 미정(스펙 13장 4번) — 지금은 기존대로 브라우저 저장.
  */
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const { settings, options, setTheme, setCustom } = useTileSettings();
+  const sync = useSettingsSyncStatus();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -27,8 +37,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         <h2 className="title" style={{ fontSize: 36 }}>
           <span className="hl">환경설정</span>
         </h2>
-        <p className="subtitle" style={{ fontSize: 16 }}>
-          설정은 이 브라우저에 저장되며 본인 화면에만 적용됩니다.
+        <p className="subtitle" style={{ fontSize: 16 }} role="status">
+          {sync ? SYNC_TEXT[sync] : '설정은 이 브라우저에 저장되며 본인 화면에만 적용됩니다.'}
         </p>
 
         <div className="settings-row" style={{ marginTop: 10 }}>

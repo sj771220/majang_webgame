@@ -1,3 +1,5 @@
+import type { UserSettings } from '@riichi/protocol';
+
 /**
  * 서버 HTTP API 호출 (docs/server-spec.md 15장 API 목록).
  * 개발 중에는 Vite가 /api를 로컬 서버(8787)로 넘기고, 배포 환경은 Worker 하나가 같은 주소로 제공하므로 항상 같은 출처.
@@ -43,6 +45,8 @@ export const api = {
     call<{ user: User }>('POST', '/api/auth/signup', { loginId, password, nickname }).then((r) => r.user),
   logout: () => call<{ ok: true }>('POST', '/api/auth/logout'),
   createRoom: (mode: 3 | 4) => call<{ roomId: string; inviteToken: string; invitePath: string }>('POST', '/api/rooms', { mode }),
+  getSettings: () => call<{ settings: UserSettings }>('GET', '/api/me/settings').then((r) => r.settings),
+  putSettings: (settings: UserSettings) => call<{ settings: UserSettings }>('PUT', '/api/me/settings', settings).then((r) => r.settings),
   lookupInvite: (token: string) => call<{ roomId: string; mode: 3 | 4; status: 'lobby' | 'playing' | 'finished' }>('GET', `/api/invites/${token}`),
 };
 

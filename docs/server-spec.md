@@ -230,7 +230,7 @@ yaku_stats   (user_id, mode, yaku_id, count, PRIMARY KEY(user_id, mode, yaku_id)
 | 6 | 프로필 사진(R2): 업로드·검사·제공·삭제, 클라이언트 자르기·기본 아이콘 | 완료 | `src/avatar.ts`, `packages/client/src/avatar` |
 | 7 | 배포 파이프라인(dev/prod) | 완료: 자원 생성, **dev 배포(https://riichi-dev.riichi-server.workers.dev)·실주소 스모크 통과**, Actions CI 통과. production 배포·Actions 자동 배포(토큰)는 남음 | `wrangler.toml`, `.github/workflows/ci-deploy.yml`, `docs/deploy.md` |
 
-- 13장 "결정 필요" 1~4번 반영: 가입은 회원가입 버튼으로 따로(로그인 실패는 `invalid_credentials` 하나), 대기실 방장 이탈 시 다음 참가자, 국 결과는 전원 확인 또는 15초, 설정 저장은 서버 API 완료(2026-12-01) — 화면(환경설정 창)은 아직 localStorage라 API 연결이 남음.
+- 13장 "결정 필요" 1~4번 반영: 가입은 회원가입 버튼으로 따로(로그인 실패는 `invalid_credentials` 하나), 대기실 방장 이탈 시 다음 참가자, 국 결과는 전원 확인 또는 15초, 설정 저장은 서버 API·화면 연결 완료(2026-12-01) — 로그인하면 계정 값 적용, 바꾸면 0.6초 모아 저장, localStorage는 첫 화면용 캐시.
 - 검증: 단위 테스트(`packages/server/test`), 로컬 런타임 스모크 테스트 30항목(프로필 사진 포함)(`node packages/server/scripts/smoke.mjs`), 서버 강제 재시작 후 진행 중 게임 복구(같은 자리 복귀) 확인.
 - HTTP API:
   - `POST /api/auth/login` `{loginId, password}` → 200 / 401 `invalid_credentials` / 429
@@ -244,7 +244,7 @@ yaku_stats   (user_id, mode, yaku_id, count, PRIMARY KEY(user_id, mode, yaku_id)
   - `GET /api/avatars/{userId}/{난수}.{확장자}` (공개)
   - `GET /api/me/settings` → `{settings}`, `PUT /api/me/settings` (본문 = 설정 전체, 빠진 항목은 기본값) → `{settings}` / 400 `bad_settings` / 413
   - `POST /api/me/password` `{currentPassword, newPassword}` → 200(새 세션 쿠키, 다른 세션 모두 끊김) / 403 `wrong_password` / 429
-- 남은 것: production 배포, 환경설정 창을 설정 API에 연결, 게임 테이블 정식 디자인.
+- 남은 것: production 배포, 비밀번호 변경 화면, 게임 테이블 정식 디자인.
 
 ### 15-1. 코드 검토 반영 (2026-11-30)
 

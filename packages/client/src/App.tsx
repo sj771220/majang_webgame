@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, type User } from './api.js';
 import { DEV_TOOLS } from './devTools.js';
+import { AccountSettingsSync } from './settings/AccountSettingsSync.js';
 import { DevGameScreen } from './screens/DevGameScreen.js';
 import { HomeScreen } from './screens/HomeScreen.js';
 import { LobbyScreen } from './screens/LobbyScreen.js';
@@ -57,36 +58,41 @@ export function App() {
     };
   }, [inviteToken]);
 
-  if (route.name === 'gallery') return <TileGallery />;
+  // 로그인한 동안 패 설정 등을 계정 설정과 동기화 (기기를 바꿔도 유지)
+  return <AccountSettingsSync userId={user?.id ?? null}>{renderRoute()}</AccountSettingsSync>;
 
-  if (!user) {
-    return signup ? (
-      <SignupScreen
-        onBack={() => setSignup(false)}
-        onDone={(u) => {
-          setSignup(false);
-          setUser(u);
+  function renderRoute() {
+    if (route.name === 'gallery') return <TileGallery />;
+
+    if (!user) {
+      return signup ? (
+        <SignupScreen
+          onBack={() => setSignup(false)}
+          onDone={(u) => {
+            setSignup(false);
+            setUser(u);
+          }}
+        />
+      ) : (
+        <LoginScreen invite={invite} onLogin={setUser} onSignup={() => setSignup(true)} />
+      );
+    }
+
+    if (route.name === 'dev') return <DevGameScreen key={route.mode} user={user} mode={route.mode} onExit={() => go('/')} />;
+
+    if (route.name === 'invite') return <LobbyScreen key={route.token} user={user} inviteToken={route.token} onLeave={() => go('/')} />;
+
+    return (
+      <HomeScreen
+        user={user}
+        onUserChange={setUser}
+        onEnterRoom={(token) => go(`/r/${token}`)}
+        onDevGame={(mode) => go(`/dev/${mode}`)}
+        onLogout={() => {
+          setUser(null);
+          go('/');
         }}
       />
-    ) : (
-      <LoginScreen invite={invite} onLogin={setUser} onSignup={() => setSignup(true)} />
     );
   }
-
-  if (route.name === 'dev') return <DevGameScreen key={route.mode} user={user} mode={route.mode} onExit={() => go('/')} />;
-
-  if (route.name === 'invite') return <LobbyScreen key={route.token} user={user} inviteToken={route.token} onLeave={() => go('/')} />;
-
-  return (
-    <HomeScreen
-      user={user}
-      onUserChange={setUser}
-      onEnterRoom={(token) => go(`/r/${token}`)}
-      onDevGame={(mode) => go(`/dev/${mode}`)}
-      onLogout={() => {
-        setUser(null);
-        go('/');
-      }}
-    />
-  );
 }

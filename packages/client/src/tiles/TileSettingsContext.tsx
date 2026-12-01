@@ -4,7 +4,7 @@ import { type CustomTileOption, type TileSettings, type TileTheme, DEFAULT_TILE_
 
 /**
  * 패 표시 설정 (테마, 켜진 커스텀 옵션).
- * 지금은 브라우저(localStorage)에 저장하고, 서버 단계에서 계정 설정으로 옮긴다.
+ * 로그인하면 계정 설정(서버)이 기준이 되고(settings/AccountSettingsSync), localStorage는 다음에 열 때 첫 화면용 캐시.
  */
 
 const STORAGE_KEY = 'riichi.tileSettings';
@@ -27,6 +27,8 @@ interface TileSettingsValue {
   options: readonly CustomTileOption[];
   setTheme: (theme: TileTheme) => void;
   setCustom: (id: string, enabled: boolean) => void;
+  /** 계정 설정을 받아 통째로 적용 (모르는 커스텀 옵션은 무시) */
+  replace: (settings: TileSettings) => void;
 }
 
 const Ctx = createContext<TileSettingsValue | null>(null);
@@ -50,7 +52,15 @@ export function TileSettingsProvider({ children, options = CUSTOM_TILE_OPTIONS }
       })),
     [],
   );
-  const value = useMemo(() => ({ settings, options, setTheme, setCustom }), [settings, options, setTheme, setCustom]);
+  const replace = useCallback(
+    (next: TileSettings) => {
+      const known = new Set(options.map((o) => o.id));
+      const theme = TILE_THEMES.includes(next.theme) ? next.theme : DEFAULT_TILE_SETTINGS.theme;
+      setSettings({ theme, customEnabled: next.customEnabled.filter((id) => known.has(id)) });
+    },
+    [options],
+  );
+  const value = useMemo(() => ({ settings, options, setTheme, setCustom, replace }), [settings, options, setTheme, setCustom, replace]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
