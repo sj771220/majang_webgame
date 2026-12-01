@@ -52,11 +52,14 @@
 2. 역·부수·점수 (완료)
 3. 게임 엔진 상태 머신 (완료)
 4. **클라이언트(UI)**: 패 이미지, 테이블 화면, 애니메이션, 화료 이펙트 텍스트·스티커 설정, '역만 준비!/확정!' 연출. 서버 없이 로컬에서 엔진을 직접 돌려 플레이 가능하게 만든다.
-   - 완료: 클라이언트 기본 세팅(Vite + React), 패 이미지 계층(일반/블랙 테마, 커스텀 대체 구조), 패 갤러리 확인 화면.
+   - 완료: 클라이언트 기본 세팅(Vite + React), 패 이미지 계층(일반/블랙 테마, 커스텀 대체 구조), 패 갤러리 확인 화면(`/gallery`).
+   - 완료(2026-12-01, 브랜치 `feature/ui-login-lobby`): 로그인·회원가입·처음 화면(프로필 사진·방 만들기)·대기실(초대 링크·자리·방장 시작) — 서버 API·WebSocket 연결까지.
+   - **디자인 분위기(제작자 지정 태그)**: `playful` `goofy` `cheeky` `mahjong parlor` / 색 `vivid pop` + `warm wood` / 형태 `doodle` + `chunky/rounded` / 글자 `handwritten`(Gaegu). 움직임·커스텀 노출 정도는 보류. 모든 화면은 이 기준을 따른다. 색·버튼·종이 카드 등 공통 요소는 `packages/client/src/ui/`(theme.css·components·doodles).
+   - **문구는 사무적으로 통일**(존댓말, 안내형). 장난스러운 문구는 나중에 따로 적용하므로 지금은 넣지 않는다. 장난기는 그림(낙서·마스코트·움직임)으로만 낸다.
    - 대기: **게임 테이블 화면은 제작자가 디자인 이미지를 제공한 뒤 진행한다.**
    - 로그인 화면: ID·PW 입력 + **회원가입 버튼**(가입 화면: ID·PW·PW 확인·닉네임). 로그인 실패 시 가입 화면으로 자동 전환하지 않고 "ID 또는 비밀번호가 올바르지 않습니다"만 표시. 초대 링크로 들어오면 항상 로그인 화면부터.
 5. **서버**: 방 생성·초대 링크, ID/PW 계정과 DB(닉네임·전적·프로필 사진), 재접속, 시간 초과 처리
-   - **상세 스펙: `docs/server-spec.md`** (Cloudflare Pages + Worker + Durable Objects + D1 + R2). 구현 전 이 문서를 먼저 읽고, 바뀐 결정은 문서에 반영한다.
+   - **상세 스펙: `docs/server-spec.md`** (Cloudflare Worker(화면+API 한 주소) + Durable Objects + D1 + R2). 구현 전 이 문서를 먼저 읽고, 바뀐 결정은 문서에 반영한다.
    - 진행: 프로토콜·서버 뼈대·계정·방(RoomCore/RoomDO)·전적 기록·프로필 사진(R2)·배포 완료. **dev 서버 가동 중: https://riichi-dev.riichi-server.workers.dev**. 남은 것은 클라이언트 연결, production 배포 (스펙 15장).
    - **배포: `docs/deploy.md`** — Worker 하나가 화면과 API를 한 주소로 제공. `pnpm deploy:dev` / `pnpm deploy:prod`, GitHub Actions `ci-deploy.yml`.
    - 정보 노출 방지: 클라이언트에는 `getView`/`eventsFor` 결과만 보낸다. 선언 창은 선택지 없는 사람에게 'waiting'으로 보인다.

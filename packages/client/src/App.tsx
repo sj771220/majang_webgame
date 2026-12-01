@@ -1,0 +1,84 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api, type User } from './api.js';
+import { HomeScreen } from './screens/HomeScreen.js';
+import { LobbyScreen } from './screens/LobbyScreen.js';
+import { LoginScreen } from './screens/LoginScreen.js';
+import { SignupScreen } from './screens/SignupScreen.js';
+import { TileGallery } from './TileGallery.js';
+
+/**
+ * 화면 전환 (주소 기준, 라이브러리 없이 history API)
+ * - /            : 로그인 → 처음 화면(프로필·방 만들기)
+ * - /r/{token}   : 초대 링크. 로그인 → 대기실
+ * - /gallery     : 패 이미지 확인 화면(개발용)
+ * 입장할 때마다 ID/PW 로그인이 규칙이므로(CLAUDE.md), 새로 열면 항상 로그인 화면부터 시작한다.
+ */
+
+type Route = { name: 'home' } | { name: 'invite'; token: string } | { name: 'gallery' };
+
+function parse(path: string): Route {
+  const m = path.match(/^\/r\/([0-9a-f-]{36})\/?$/i);
+  if (m) return { name: 'invite', token: m[1]!.toLowerCase() };
+  if (path === '/gallery') return { name: 'gallery' };
+  return { name: 'home' };
+}
+
+export function App() {
+  const [route, setRoute] = useState<Route>(() => parse(location.pathname));
+  const [user, setUser] = useState<User | null>(null);
+  const [signup, setSignup] = useState(false);
+  const [invite, setInvite] = useState<{ mode: 3 | 4 } | null>(null);
+
+  useEffect(() => {
+    const onPop = () => setRoute(parse(location.pathname));
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  const go = useCallback((path: string) => {
+    if (location.pathname !== path) history.pushState(null, '', path);
+    setRoute(parse(path));
+  }, []);
+
+  // 초대 링크로 들어왔으면 로그인 화면에 어떤 방인지 표시 (공개 API)
+  const inviteToken = route.name === 'invite' ? route.token : null;
+  useEffect(() => {
+    setInvite(null);
+    if (!inviteToken) return;
+    let alive = true;
+    api.lookupInvite(inviteToken).then((r) => alive && setInvite({ mode: r.mode })).catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [inviteToken]);
+
+  if (route.name === 'gallery') return <TileGallery />;
+
+  if (!user) {
+    return signup ? (
+      <SignupScreen
+        onBack={() => setSignup(false)}
+        onDone={(u) => {
+          setSignup(false);
+          setUser(u);
+        }}
+      />
+    ) : (
+      <LoginScreen invite={invite} onLogin={setUser} onSignup={() => setSignup(true)} />
+    );
+  }
+
+  if (route.name === 'invite') return <LobbyScreen key={route.token} user={user} inviteToken={route.token} onLeave={() => go('/')} />;
+
+  return (
+    <HomeScreen
+      user={user}
+      onUserChange={setUser}
+      onEnterRoom={(token) => go(`/r/${token}`)}
+      onLogout={() => {
+        setUser(null);
+        go('/');
+      }}
+    />
+  );
+}

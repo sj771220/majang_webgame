@@ -1,0 +1,439 @@
+/*
+ * 전체 분위기 (제작자 지정 태그, 2026-12-01)
+ * - 분위기: playful · goofy · cheeky · mahjong parlor(동네 작장)
+ * - 색: vivid pop(쨍한 원색 포인트) + warm wood(나무 테이블 바탕)
+ * - 형태: doodle(손그림 테두리·낙서 장식) + chunky/rounded(두툼하고 둥근 버튼)
+ * - 글자: handwritten (Gaegu, OFL)
+ * - 문구는 사무적으로 통일 (장난스러운 문구는 나중에 따로 적용)
+ */
+
+:root {
+  /* 바탕: 나무 */
+  --wood-1: #c98b52;
+  --wood-2: #b8773f;
+  --wood-3: #a5672f;
+  --wood-dark: #7a4a22;
+
+  /* 종이·선 */
+  --paper: #fff8e7;
+  --paper-2: #fdf0cf;
+  --ink: #2b1d12;
+  --ink-soft: #6b5442;
+
+  /* 쨍한 포인트 */
+  --pop-red: #ff5a4e;
+  --pop-yellow: #ffd23f;
+  --pop-mint: #2ec4b6;
+  --pop-blue: #3a86ff;
+  --pop-pink: #ff6fb5;
+  --pop-green: #5ccf5c;
+
+  /* 손그림처럼 삐뚤한 모서리 */
+  --wobbly: 255px 15px 225px 15px / 15px 225px 15px 255px;
+  --wobbly-2: 15px 255px 15px 225px / 225px 15px 255px 15px;
+
+  --font-hand: 'Gaegu', 'Comic Sans MS', system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-hand);
+  font-weight: 700;
+  font-size: 20px;
+  color: var(--ink);
+  /* 나무결: 굵은 결 + 가는 결 + 옹이 느낌의 얼룩 */
+  background-color: var(--wood-2);
+  background-image:
+    radial-gradient(ellipse 120px 26px at 18% 32%, rgba(90, 50, 20, 0.22), transparent 70%),
+    radial-gradient(ellipse 90px 20px at 78% 71%, rgba(90, 50, 20, 0.18), transparent 70%),
+    repeating-linear-gradient(
+      178deg,
+      rgba(255, 255, 255, 0.05) 0 2px,
+      transparent 2px 9px,
+      rgba(80, 40, 10, 0.08) 9px 11px,
+      transparent 11px 23px
+    ),
+    linear-gradient(180deg, var(--wood-1), var(--wood-2) 45%, var(--wood-3));
+  background-attachment: fixed;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+/* ------------------------------------------------------------------ */
+/* 레이아웃 */
+/* ------------------------------------------------------------------ */
+
+.screen {
+  position: relative;
+  min-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 16px 48px;
+  overflow: hidden;
+}
+
+/* 테이블 위에 흩어진 낙서 장식 (클릭 통과) */
+.scatter {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0.9;
+}
+
+/* ------------------------------------------------------------------ */
+/* 종이 카드 (손그림 테두리 + 테이프) */
+/* ------------------------------------------------------------------ */
+
+.paper {
+  position: relative;
+  width: min(420px, 100%);
+  padding: 36px 32px 30px;
+  background:
+    repeating-linear-gradient(180deg, transparent 0 31px, rgba(58, 134, 255, 0.12) 31px 32px),
+    var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: var(--wobbly);
+  box-shadow: 8px 10px 0 rgba(43, 29, 18, 0.35);
+  transform: rotate(-1.2deg);
+}
+
+.paper.wide {
+  width: min(720px, 100%);
+}
+
+.paper.tilt-right {
+  transform: rotate(0.8deg);
+}
+
+.tape {
+  position: absolute;
+  width: 96px;
+  height: 28px;
+  background: rgba(255, 210, 63, 0.75);
+  border-left: 2px dashed rgba(43, 29, 18, 0.25);
+  border-right: 2px dashed rgba(43, 29, 18, 0.25);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+}
+
+.tape.tl {
+  top: -14px;
+  left: 24px;
+  transform: rotate(-8deg);
+}
+
+.tape.tr {
+  top: -12px;
+  right: 22px;
+  transform: rotate(7deg);
+  background: rgba(46, 196, 182, 0.7);
+}
+
+/* 대기실 자리 (3인 3열 / 4인 4열, 좁은 화면의 4인은 2열) */
+.seat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.seat-grid.four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 560px) {
+  .seat-grid.four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 26px;
+  }
+
+  .paper {
+    padding: 32px 18px 24px;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 글자 */
+/* ------------------------------------------------------------------ */
+
+.title {
+  margin: 0;
+  font-size: 46px;
+  line-height: 1;
+  letter-spacing: -1px;
+  text-align: center;
+}
+
+.title .hl {
+  /* 형광펜 */
+  background: linear-gradient(transparent 55%, var(--pop-yellow) 55% 90%, transparent 90%);
+  padding: 0 4px;
+}
+
+.subtitle {
+  margin: 6px 0 0;
+  text-align: center;
+  color: var(--ink-soft);
+  font-size: 19px;
+}
+
+.section-title {
+  margin: 0 0 10px;
+  font-size: 26px;
+}
+
+.muted {
+  color: var(--ink-soft);
+}
+
+/* ------------------------------------------------------------------ */
+/* 입력칸 */
+/* ------------------------------------------------------------------ */
+
+.field {
+  display: grid;
+  gap: 4px;
+}
+
+.field label {
+  font-size: 19px;
+}
+
+.field input {
+  width: 100%;
+  padding: 10px 14px;
+  font-size: 21px;
+  background: #fff;
+  border: 3px solid var(--ink);
+  border-radius: var(--wobbly-2);
+  outline: none;
+  transition: box-shadow 0.12s, transform 0.12s;
+}
+
+.field input:focus {
+  box-shadow: 0 0 0 4px var(--pop-yellow);
+  transform: rotate(-0.4deg);
+}
+
+.field input[aria-invalid='true'] {
+  border-color: var(--pop-red);
+}
+
+.field .hint {
+  font-size: 16px;
+  color: var(--ink-soft);
+}
+
+.field .hint.bad {
+  color: var(--pop-red);
+}
+
+/* ------------------------------------------------------------------ */
+/* 두툼하고 둥근 버튼 */
+/* ------------------------------------------------------------------ */
+
+.btn {
+  --btn-bg: var(--pop-yellow);
+  --btn-fg: var(--ink);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 22px 12px;
+  font-size: 23px;
+  font-weight: 700;
+  color: var(--btn-fg);
+  background: var(--btn-bg);
+  border: 3px solid var(--ink);
+  border-radius: 22px;
+  box-shadow: 0 6px 0 var(--ink);
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.08s, box-shadow 0.08s, filter 0.12s;
+}
+
+.btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-2px) rotate(-1deg);
+  box-shadow: 0 8px 0 var(--ink);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(5px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.btn:focus-visible {
+  outline: 4px dashed var(--pop-blue);
+  outline-offset: 4px;
+}
+
+.btn:disabled {
+  cursor: not-allowed;
+  filter: grayscale(0.7);
+  opacity: 0.6;
+}
+
+.btn.block {
+  width: 100%;
+}
+
+.btn.small {
+  padding: 6px 14px 8px;
+  font-size: 18px;
+  border-radius: 16px;
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+.btn.small:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.btn.red {
+  --btn-bg: var(--pop-red);
+  --btn-fg: #fff;
+}
+
+.btn.mint {
+  --btn-bg: var(--pop-mint);
+}
+
+.btn.blue {
+  --btn-bg: var(--pop-blue);
+  --btn-fg: #fff;
+}
+
+.btn.pink {
+  --btn-bg: var(--pop-pink);
+}
+
+.btn.paper-btn {
+  --btn-bg: var(--paper);
+}
+
+.btn.ghost {
+  --btn-bg: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  text-decoration: underline wavy var(--pop-red) 2px;
+  text-underline-offset: 6px;
+}
+
+.btn.ghost:hover:not(:disabled),
+.btn.ghost:active:not(:disabled) {
+  box-shadow: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* 안내·오류 메모 */
+/* ------------------------------------------------------------------ */
+
+.note {
+  padding: 8px 14px;
+  font-size: 19px;
+  border: 2.5px solid var(--ink);
+  border-radius: var(--wobbly);
+  background: var(--paper-2);
+}
+
+.note.error {
+  background: #ffe0dc;
+  border-color: var(--pop-red);
+  color: #b3261e;
+}
+
+/* ------------------------------------------------------------------ */
+/* 움직임 */
+/* ------------------------------------------------------------------ */
+
+@keyframes wobble {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes shake-no {
+  0%,
+  100% {
+    transform: translateX(0) rotate(0);
+  }
+  20% {
+    transform: translateX(-10px) rotate(-6deg);
+  }
+  40% {
+    transform: translateX(9px) rotate(5deg);
+  }
+  60% {
+    transform: translateX(-6px) rotate(-3deg);
+  }
+  80% {
+    transform: translateX(4px) rotate(2deg);
+  }
+}
+
+@keyframes pop-in {
+  0% {
+    transform: scale(0.6) rotate(-8deg);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.08) rotate(2deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0);
+  }
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.wobble {
+  animation: wobble 2.6s ease-in-out infinite;
+}
+
+.float {
+  animation: float 3s ease-in-out infinite;
+}
+
+.shake-no {
+  animation: shake-no 0.5s ease-in-out;
+}
+
+.pop-in {
+  animation: pop-in 0.35s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

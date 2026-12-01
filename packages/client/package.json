@@ -9,7 +9,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource/gaegu": "^5",
     "@riichi/engine": "workspace:*",
+    "@riichi/protocol": "workspace:^",
     "@riichi/rules": "workspace:*",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
