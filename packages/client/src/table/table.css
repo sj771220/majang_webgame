@@ -1,0 +1,348 @@
+/*
+ * 게임 테이블 (기능 확인용 임시 배치, 2026-12-01).
+ * 정식 테이블 디자인이 나오면 배치는 바꾸되, 분위기(나무 테이블·낙서·두툼한 버튼·손글씨)는 유지한다.
+ */
+
+.table-screen {
+  position: relative;
+  height: 100vh;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  overflow: hidden;
+  font-size: 17px;
+}
+
+.table-top {
+  position: relative;
+  /* 결과 창(overlay)이 떠 있어도 환경설정·나가기는 누를 수 있게 */
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+}
+
+.table-top .spacer {
+  flex: 1;
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 10px 3px;
+  font-size: 16px;
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+  background: var(--pop-pink);
+  box-shadow: 0 3px 0 var(--ink);
+  transform: rotate(-2deg);
+}
+
+.table-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    '. top .'
+    'left center right'
+    'bottom bottom bottom';
+  gap: 8px 12px;
+  padding: 0 12px 10px;
+  min-height: 0;
+}
+
+.table-grid.three {
+  grid-template-areas:
+    'left . right'
+    'left center right'
+    'bottom bottom bottom';
+}
+
+.area-top {
+  grid-area: top;
+}
+.area-left {
+  grid-area: left;
+}
+.area-right {
+  grid-area: right;
+}
+.area-center {
+  grid-area: center;
+  align-self: center;
+  justify-self: center;
+}
+.area-bottom {
+  grid-area: bottom;
+}
+
+.seat-area {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  justify-items: center;
+  min-width: 0;
+}
+
+.area-left,
+.area-right {
+  align-self: center;
+}
+
+/* 이름표 */
+.nameplate {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 4px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 0 4px 0 var(--ink);
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.nameplate.acting {
+  background: var(--pop-yellow);
+  animation: wobble 1.6s ease-in-out infinite;
+}
+
+.nameplate .wind {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  font-size: 18px;
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+}
+
+.nameplate .wind.dealer {
+  background: var(--pop-red);
+  color: #fff;
+}
+
+.nameplate .nick {
+  font-size: 19px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nameplate .score {
+  font-size: 18px;
+  color: var(--ink-soft);
+}
+
+.riichi-stick {
+  display: inline-block;
+  width: 46px;
+  height: 9px;
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 5px;
+  position: relative;
+}
+
+.riichi-stick::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 50%;
+  background: var(--pop-red);
+}
+
+/* 패 줄 */
+.tile-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.river {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 1px;
+  padding: 4px;
+  min-height: 40px;
+  background: rgba(255, 248, 231, 0.18);
+  border: 2px dashed rgba(43, 29, 18, 0.35);
+  border-radius: 10px;
+}
+
+.river .called {
+  opacity: 0.35;
+}
+
+.melds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.meld {
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+}
+
+/* 가운데 판 */
+.center-board {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 12px 18px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: var(--wobbly);
+  box-shadow: 6px 7px 0 rgba(43, 29, 18, 0.35);
+  text-align: center;
+  transform: rotate(-1deg);
+}
+
+.center-board .round {
+  font-size: 30px;
+  line-height: 1;
+}
+
+.center-board .sub {
+  font-size: 16px;
+  color: var(--ink-soft);
+}
+
+/* 내 손패 */
+.my-area {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+}
+
+.hand {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  padding: 6px 10px 4px;
+}
+
+.hand .gap {
+  width: 14px;
+}
+
+.hand-tile {
+  display: inline-block;
+  transition: transform 0.1s;
+  border-radius: 6px;
+}
+
+.hand-tile.can:hover {
+  transform: translateY(-10px);
+}
+
+.hand-tile.can {
+  cursor: pointer;
+}
+
+.hand-tile.cannot {
+  filter: brightness(0.7) saturate(0.6);
+}
+
+.hand-tile.riichi-ok {
+  transform: translateY(-6px);
+  box-shadow: 0 0 0 3px var(--pop-red);
+}
+
+.action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  align-items: center;
+  min-height: 52px;
+}
+
+.timer {
+  position: relative;
+  width: min(360px, 80vw);
+  height: 14px;
+  border: 2.5px solid var(--ink);
+  border-radius: 8px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.timer > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--pop-mint);
+}
+
+.timer.low > span {
+  background: var(--pop-red);
+}
+
+.hint-line {
+  font-size: 16px;
+  color: var(--paper);
+  text-shadow: 0 1px 0 var(--ink);
+}
+
+/* 외침 말풍선 (리치·퐁·론 등) */
+.shout {
+  position: absolute;
+  top: -34px;
+  left: 50%;
+  z-index: 5;
+  padding: 2px 14px 4px;
+  font-size: 26px;
+  color: #fff;
+  background: var(--pop-red);
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 0 4px 0 var(--ink);
+  transform: translateX(-50%);
+  animation: pop-in 0.3s ease-out both;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.toast {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  z-index: 20;
+  transform: translateX(-50%);
+}
+
+/* 결과 창: 위쪽 막대(환경설정·나가기)는 가리지 않음 */
+.overlay.below-top {
+  inset: 52px 0 0;
+  z-index: 30;
+}
+
+.result-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 18px;
+}
+
+.result-table td {
+  padding: 3px 6px;
+  border-bottom: 2px dashed rgba(43, 29, 18, 0.2);
+}
+
+.plus {
+  color: #1f8f3a;
+}
+
+.minus {
+  color: #c62828;
+}
+

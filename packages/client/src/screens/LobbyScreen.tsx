@@ -1,8 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import type { RoomMember } from '@riichi/protocol';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { PROTOCOL_VERSION, type RoomMember } from '@riichi/protocol';
 import { ApiError, api, type User } from '../api.js';
 import { Avatar } from '../avatar/index.js';
 import { useRoom } from '../room/useRoom.js';
+import { SettingsDialog } from '../settings/SettingsDialog.js';
+import { GameTable } from '../table/GameTable.js';
 import { Button, Note, Paper, TableScatter } from '../ui/components.js';
 import { Crown, Scribble, Sparkle, TileDoodle } from '../ui/doodles.js';
 
@@ -26,6 +28,8 @@ export function LobbyScreen({ user, inviteToken, onLeave }: { user: User; invite
   }, [inviteToken]);
 
   const room = useRoom(roomId);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const reqId = useRef(0);
 
   if (lookupError || room.error?.fatal) {
     return (
@@ -59,6 +63,18 @@ export function LobbyScreen({ user, inviteToken, onLeave }: { user: User; invite
   const inviteUrl = `${location.origin}/r/${inviteToken}`;
   const slots: (RoomMember | null)[] = Array.from({ length: lobby.mode }, (_, i) => lobby.members[i] ?? null);
 
+  if (lobby.status !== 'lobby' && room.update) {
+    return (
+      <GameTable
+        data={room.update}
+        gameOver={room.gameOver}
+        onAction={(action) => room.send({ v: PROTOCOL_VERSION, type: 'action', reqId: ++reqId.current, action })}
+        onReady={() => room.send({ v: PROTOCOL_VERSION, type: 'ready' })}
+        onExit={onLeave}
+      />
+    );
+  }
+
   if (lobby.status !== 'lobby') {
     // 게임 화면은 디자인 확정 후 연결 (CLAUDE.md 4단계). 지금은 자리 배정만 보여 준다.
     const bySeat = [...lobby.members].sort((a, b) => (a.seat ?? 9) - (b.seat ?? 9));
@@ -84,7 +100,13 @@ export function LobbyScreen({ user, inviteToken, onLeave }: { user: User; invite
 
   return (
     <Shell wide>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+      <div style={{ position: 'absolute', top: 14, right: 18 }}>
+        <Button small color="paper" onClick={() => setSettingsOpen(true)}>
+          환경설정
+        </Button>
+      </div>
+      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 26 }}>
         <TileDoodle pins={lobby.mode === 3 ? 3 : 2} size={44} className="wobble" />
         <h1 className="title" style={{ fontSize: 40 }}>
           <span className="hl">{lobby.mode}인 마작 대기실</span>

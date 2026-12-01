@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, type User } from './api.js';
+import { DevGameScreen } from './screens/DevGameScreen.js';
 import { HomeScreen } from './screens/HomeScreen.js';
 import { LobbyScreen } from './screens/LobbyScreen.js';
 import { LoginScreen } from './screens/LoginScreen.js';
@@ -10,16 +11,18 @@ import { TileGallery } from './TileGallery.js';
  * 화면 전환 (주소 기준, 라이브러리 없이 history API)
  * - /            : 로그인 → 처음 화면(프로필·방 만들기)
  * - /r/{token}   : 초대 링크. 로그인 → 대기실
+ * - /dev/3, /dev/4 : 개발자 모드(로그인 후 처음 화면의 버튼으로만 진입, 나머지 참가자는 쯔모기리 봇)
  * - /gallery     : 패 이미지 확인 화면(개발용)
  * 입장할 때마다 ID/PW 로그인이 규칙이므로(CLAUDE.md), 새로 열면 항상 로그인 화면부터 시작한다.
  */
 
-type Route = { name: 'home' } | { name: 'invite'; token: string } | { name: 'gallery' };
+type Route = { name: 'home' } | { name: 'invite'; token: string } | { name: 'gallery' } | { name: 'dev'; mode: 3 | 4 };
 
 function parse(path: string): Route {
   const m = path.match(/^\/r\/([0-9a-f-]{36})\/?$/i);
   if (m) return { name: 'invite', token: m[1]!.toLowerCase() };
   if (path === '/gallery') return { name: 'gallery' };
+  if (path === '/dev/3' || path === '/dev/4') return { name: 'dev', mode: path === '/dev/3' ? 3 : 4 };
   return { name: 'home' };
 }
 
@@ -36,7 +39,7 @@ export function App() {
   }, []);
 
   const go = useCallback((path: string) => {
-    if (location.pathname !== path) history.pushState(null, '', path);
+    if (location.pathname + location.search !== path) history.pushState(null, '', path);
     setRoute(parse(path));
   }, []);
 
@@ -68,6 +71,8 @@ export function App() {
     );
   }
 
+  if (route.name === 'dev') return <DevGameScreen key={route.mode} user={user} mode={route.mode} onExit={() => go('/')} />;
+
   if (route.name === 'invite') return <LobbyScreen key={route.token} user={user} inviteToken={route.token} onLeave={() => go('/')} />;
 
   return (
@@ -75,6 +80,7 @@ export function App() {
       user={user}
       onUserChange={setUser}
       onEnterRoom={(token) => go(`/r/${token}`)}
+      onDevGame={(mode) => go(`/dev/${mode}`)}
       onLogout={() => {
         setUser(null);
         go('/');

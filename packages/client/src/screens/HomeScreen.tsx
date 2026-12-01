@@ -9,11 +9,13 @@ export function HomeScreen({
   user,
   onUserChange,
   onEnterRoom,
+  onDevGame,
   onLogout,
 }: {
   user: User;
   onUserChange: (u: User) => void;
   onEnterRoom: (inviteToken: string) => void;
+  onDevGame: (mode: 3 | 4) => void;
   onLogout: () => void;
 }) {
   const [busy, setBusy] = useState<null | 'room' | 'photo' | 'logout'>(null);
@@ -113,6 +115,13 @@ export function HomeScreen({
           <Button color="pink" disabled={busy !== null} onClick={() => create(4)} style={{ flexDirection: 'column', padding: '14px 10px 16px' }}>
             <TileDoodle pins={2} size={46} />
             4인 마작
+          </Button>
+          {/* 개발자 모드: 바로 시작, 나머지 참가자는 쯔모기리 봇 (서버·전적 기록 없음) */}
+          <Button small color="paper" disabled={busy !== null} onClick={() => onDevGame(3)}>
+            3인 개발자 모드
+          </Button>
+          <Button small color="paper" disabled={busy !== null} onClick={() => onDevGame(4)}>
+            4인 개발자 모드
           </Button>
         </div>
 

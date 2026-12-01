@@ -357,6 +357,48 @@ input {
 }
 
 /* ------------------------------------------------------------------ */
+/* 덮개 창 (환경설정·결과) */
+/* ------------------------------------------------------------------ */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(43, 29, 18, 0.45);
+  overflow: auto;
+}
+
+/* 환경설정 */
+.settings-row {
+  display: grid;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 2px dashed rgba(43, 29, 18, 0.2);
+}
+
+.toggle-group {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.check input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--pop-red);
+}
+
+/* ------------------------------------------------------------------ */
 /* 움직임 */
 /* ------------------------------------------------------------------ */
 
