@@ -1,0 +1,75 @@
+/* 전적 화면 (분위기: 종이 카드 + 손그림 테두리, ui/theme.css 변수 사용) */
+
+.stat-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-top: 18px;
+}
+
+@media (max-width: 560px) {
+  .stat-tiles {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.stat-tile {
+  padding: 10px 12px;
+  background: #fff;
+  border: 2.5px solid var(--ink);
+  border-radius: var(--wobbly-2);
+  box-shadow: 3px 4px 0 rgba(43, 29, 18, 0.25);
+}
+
+.stat-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 19px;
+}
+
+.stat-table th {
+  text-align: left;
+  font-weight: inherit;
+  color: var(--ink-soft);
+  border-bottom: 2px solid var(--ink);
+  padding: 4px 6px;
+}
+
+.stat-table td {
+  padding: 4px 6px;
+  border-bottom: 2px dashed rgba(43, 29, 18, 0.18);
+}
+
+.rank-chart {
+  position: relative;
+  background: #fff;
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  padding: 6px 4px 0;
+}
+
+.rank-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: var(--font-hand);
+}
+
+.rank-chart circle[tabindex]:focus {
+  outline: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.chart-tip {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 14px));
+  padding: 4px 10px;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 3px 3px 0 rgba(43, 29, 18, 0.3);
+  font-size: 18px;
+  white-space: nowrap;
+  pointer-events: none;
+}

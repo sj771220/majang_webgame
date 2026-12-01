@@ -526,6 +526,30 @@ function RoundResultDialog({
           </p>
         )}
 
+        {/* 유국 시 공개 손패: 텐파이한 사람·구종구패 선언자 (엔진 result.hands, 나머지는 null이라 보이지 않음) */}
+        {result.kind !== 'win' &&
+          result.hands.map((h, seat) =>
+            h ? (
+              <div key={seat} style={{ marginTop: 8, display: 'grid', gap: 4 }}>
+                <div style={{ fontSize: 19 }}>
+                  {nameOf(seat)} — {result.abortReason === 'kyuushu' && !result.tenpai.includes(seat) ? '구종구패 선언' : '텐파이'}
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: 2 }}>
+                  {[...h].sort((a, b) => a - b).map((t) => (
+                    <Tile key={t} art={faceNameOfId(t)} width={28} />
+                  ))}
+                  {(view.players[seat]?.melds ?? []).map((m, j) => (
+                    <span key={j} style={{ display: 'inline-flex', gap: 1, marginLeft: 8 }}>
+                      {m.tiles.map((t) => (
+                        <Tile key={t} art={faceNameOfId(t)} width={22} />
+                      ))}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ) : null,
+          )}
+
         <div style={{ display: 'flex', gap: 14, alignItems: 'center', marginTop: 12, flexWrap: 'wrap' }}>
           <span>도라 표시패</span>
           {result.doraIndicators.map((t) => (

@@ -1,3 +1,4 @@
+import type { StatsResponse } from '@riichi/protocol';
 import { computeGameStats, type GameRecord } from './room/stats.js';
 
 /**
@@ -64,15 +65,8 @@ export async function recordGame(db: D1Database, rec: GameRecord): Promise<void>
   await db.batch(buildRecordStatements(rec).map((s) => db.prepare(s.sql).bind(...s.params)));
 }
 
-export interface StatsResponse {
-  mode: 3 | 4;
-  games: number;
-  firstRate: number | null;
-  winRate: number | null;
-  dealInRate: number | null;
-  yaku: { id: string; count: number }[];
-  recent: { gameId: string; endedAt: number; rank: number; score: number }[];
-}
+
+export type { StatsResponse };
 
 export async function getStats(db: D1Database, userId: string, mode: 3 | 4): Promise<StatsResponse> {
   const [ps, yaku, recent] = await db.batch([

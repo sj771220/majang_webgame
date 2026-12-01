@@ -11,12 +11,16 @@ export function HomeScreen({
   onUserChange,
   onEnterRoom,
   onDevGame,
+  onStats,
+  onPassword,
   onLogout,
 }: {
   user: User;
   onUserChange: (u: User) => void;
   onEnterRoom: (inviteToken: string) => void;
   onDevGame: (mode: 3 | 4) => void;
+  onStats: () => void;
+  onPassword: () => void;
   onLogout: () => void;
 }) {
   const [busy, setBusy] = useState<null | 'room' | 'photo' | 'logout'>(null);
@@ -136,7 +140,14 @@ export function HomeScreen({
           </div>
         )}
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 18 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 18 }}>
+          <Button color="blue" small disabled={busy !== null} onClick={onStats}>
+            내 전적
+          </Button>
+          <Button color="paper" small disabled={busy !== null} onClick={onPassword}>
+            비밀번호 변경
+          </Button>
+          <span style={{ flex: 1 }} />
           <Button color="ghost" small disabled={busy !== null} onClick={logout}>
             로그아웃
           </Button>

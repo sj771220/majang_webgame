@@ -6,6 +6,8 @@ import { DevGameScreen } from './screens/DevGameScreen.js';
 import { HomeScreen } from './screens/HomeScreen.js';
 import { LobbyScreen } from './screens/LobbyScreen.js';
 import { LoginScreen } from './screens/LoginScreen.js';
+import { PasswordScreen } from './screens/PasswordScreen.js';
+import { StatsScreen } from './screens/StatsScreen.js';
 import { SignupScreen } from './screens/SignupScreen.js';
 import { TileGallery } from './TileGallery.js';
 
@@ -14,16 +16,19 @@ import { TileGallery } from './TileGallery.js';
  * - /            : 로그인 → 처음 화면(프로필·방 만들기)
  * - /r/{token}   : 초대 링크. 로그인 → 대기실
  * - /dev/3, /dev/4 : 개발자 모드(나머지 참가자는 쯔모기리 봇). 로컬 개발·dev 배포에서만, 실서비스 빌드에서는 없음
+ * - /me/stats, /me/password : 내 전적, 비밀번호 변경
  * - /gallery     : 패 이미지 확인 화면(개발용)
  * 입장할 때마다 ID/PW 로그인이 규칙이므로(CLAUDE.md), 새로 열면 항상 로그인 화면부터 시작한다.
  */
 
-type Route = { name: 'home' } | { name: 'invite'; token: string } | { name: 'gallery' } | { name: 'dev'; mode: 3 | 4 };
+type Route = { name: 'home' } | { name: 'stats' } | { name: 'password' } | { name: 'invite'; token: string } | { name: 'gallery' } | { name: 'dev'; mode: 3 | 4 };
 
 function parse(path: string): Route {
   const m = path.match(/^\/r\/([0-9a-f-]{36})\/?$/i);
   if (m) return { name: 'invite', token: m[1]!.toLowerCase() };
   if (path === '/gallery') return { name: 'gallery' };
+  if (path === '/me/stats') return { name: 'stats' };
+  if (path === '/me/password') return { name: 'password' };
   // 실서비스 빌드에서는 주소로 직접 들어와도 처음 화면으로
   if (DEV_TOOLS && (path === '/dev/3' || path === '/dev/4')) return { name: 'dev', mode: path === '/dev/3' ? 3 : 4 };
   return { name: 'home' };
@@ -80,6 +85,9 @@ export function App() {
 
     if (route.name === 'dev') return <DevGameScreen key={route.mode} user={user} mode={route.mode} onExit={() => go('/')} />;
 
+    if (route.name === 'stats') return <StatsScreen onBack={() => go('/')} />;
+    if (route.name === 'password') return <PasswordScreen onBack={() => go('/')} />;
+
     if (route.name === 'invite') return <LobbyScreen key={route.token} user={user} inviteToken={route.token} onLeave={() => go('/')} />;
 
     return (
@@ -88,6 +96,8 @@ export function App() {
         onUserChange={setUser}
         onEnterRoom={(token) => go(`/r/${token}`)}
         onDevGame={(mode) => go(`/dev/${mode}`)}
+        onStats={() => go('/me/stats')}
+        onPassword={() => go('/me/password')}
         onLogout={() => {
           setUser(null);
           go('/');

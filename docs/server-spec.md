@@ -244,7 +244,7 @@ yaku_stats   (user_id, mode, yaku_id, count, PRIMARY KEY(user_id, mode, yaku_id)
   - `GET /api/avatars/{userId}/{난수}.{확장자}` (공개)
   - `GET /api/me/settings` → `{settings}`, `PUT /api/me/settings` (본문 = 설정 전체, 빠진 항목은 기본값) → `{settings}` / 400 `bad_settings` / 413
   - `POST /api/me/password` `{currentPassword, newPassword}` → 200(새 세션 쿠키, 다른 세션 모두 끊김) / 403 `wrong_password` / 429
-- 남은 것: production 배포, 비밀번호 변경 화면, 게임 테이블 정식 디자인.
+- 남은 것: production 배포(보류), 게임 테이블 정식 디자인. 전적·비밀번호 변경 화면은 완료(2026-12-01). 전적 응답 타입 `StatsResponse`는 `@riichi/protocol`로 옮김.
 
 ### 15-1. 코드 검토 반영 (2026-11-30)
 

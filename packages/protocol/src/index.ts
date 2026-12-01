@@ -183,3 +183,22 @@ export function readStoredSettings(raw: string | null | undefined): UserSettings
   }
   return out as UserSettings;
 }
+
+// ---------------------------------------------------------------------------
+// 전적 (HTTP GET /api/users/me/stats?mode=3|4) — 3마/4마 따로 집계
+// ---------------------------------------------------------------------------
+
+export interface StatsResponse {
+  mode: 3 | 4;
+  games: number;
+  /** 1위율 (게임이 없으면 null) */
+  firstRate: number | null;
+  /** 화료율 = 화료한 국 ÷ 참여한 국 */
+  winRate: number | null;
+  /** 방총율 = 방총한 국 ÷ 참여한 국 */
+  dealInRate: number | null;
+  /** 달성한 역 (많은 순) */
+  yaku: { id: string; count: number }[];
+  /** 최근 20판 (최근 것부터) */
+  recent: { gameId: string; endedAt: number; rank: number; score: number }[];
+}

@@ -7,3 +7,4 @@ export * from './fu.js';
 export * from './yaku.js';
 export * from './score.js';
 export * from './yakumanTenpai.js';
+export * from './yakuNames.js';

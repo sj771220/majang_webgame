@@ -1,4 +1,4 @@
-import type { UserSettings } from '@riichi/protocol';
+import type { StatsResponse, UserSettings } from '@riichi/protocol';
 
 /**
  * 서버 HTTP API 호출 (docs/server-spec.md 15장 API 목록).
@@ -47,6 +47,8 @@ export const api = {
   createRoom: (mode: 3 | 4) => call<{ roomId: string; inviteToken: string; invitePath: string }>('POST', '/api/rooms', { mode }),
   getSettings: () => call<{ settings: UserSettings }>('GET', '/api/me/settings').then((r) => r.settings),
   putSettings: (settings: UserSettings) => call<{ settings: UserSettings }>('PUT', '/api/me/settings', settings).then((r) => r.settings),
+  changePassword: (currentPassword: string, newPassword: string) => call<{ ok: true }>('POST', '/api/me/password', { currentPassword, newPassword }),
+  getStats: (mode: 3 | 4) => call<StatsResponse>('GET', `/api/users/me/stats?mode=${mode}`),
   lookupInvite: (token: string) => call<{ roomId: string; mode: 3 | 4; status: 'lobby' | 'playing' | 'finished' }>('GET', `/api/invites/${token}`),
 };
 
