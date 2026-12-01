@@ -40,6 +40,8 @@ export interface RoomMeta {
   gameId: string | null;
   startedAt: number | null;
   endedAt: number | null;
+  /** 방 생성 시각 (이 필드가 생기기 전에 만든 방은 없음) */
+  createdAt?: number;
 }
 
 export interface RoomStorage {
@@ -80,6 +82,8 @@ export interface RoomHooks {
 export const ROUND_RESULT_MS = 15_000;
 /** 서버 재시작 후 끊김 처리까지 기다리는 시간 (행동 제한 20초보다 짧게) */
 export const RESTORE_GRACE_MS = 15_000;
+/** 방 보관 기간: 끝난 방은 결과 열람용으로 종료 후 7일, 시작하지 않은 대기실은 생성 후 7일 (스펙 5장) */
+export const ROOM_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
 // ---------------------------------------------------------------------------
 
@@ -128,7 +132,7 @@ export class RoomCore {
   /** 방 생성 (Worker가 호출). 이미 있으면 무시 */
   init(roomId: string, mode: 3 | 4, hostUserId: string): void {
     if (this.meta) return;
-    this.meta = { roomId, mode, hostUserId, status: 'lobby', members: [], seats: null, seed: null, gameId: null, startedAt: null, endedAt: null };
+    this.meta = { roomId, mode, hostUserId, status: 'lobby', members: [], seats: null, seed: null, gameId: null, startedAt: null, endedAt: null, createdAt: this.clock.now() };
     this.storage.saveMeta(this.meta);
   }
 
@@ -138,6 +142,35 @@ export class RoomCore {
 
   get status(): RoomStatus | null {
     return this.meta?.status ?? null;
+  }
+
+  get roomId(): string | null {
+    return this.meta?.roomId ?? null;
+  }
+
+  /**
+   * 이 방을 지워도 되는 시각. 진행 중이면 null(게임은 끊겨도 자동 진행으로 끝나므로 끝난 뒤 다시 계산).
+   * createdAt이 없는 예전 대기실은 지금부터 보관 기간을 센다(fallbackNow).
+   */
+  expiresAt(retentionMs = ROOM_RETENTION_MS, fallbackNow = this.clock.now()): number | null {
+    const m = this.meta;
+    if (!m) return null;
+    if (m.status === 'finished') return (m.endedAt ?? fallbackNow) + retentionMs;
+    if (m.status === 'lobby') return (m.createdAt ?? fallbackNow) + retentionMs;
+    return null;
+  }
+
+  /** 방 삭제 직전: 타이머를 멈추고 모든 접속을 끊는다. 이후 이 객체는 쓰지 않는다 */
+  shutdown(): void {
+    this.clearTimers();
+    this.restoreGrace?.cancel();
+    this.restoreGrace = null;
+    for (const set of this.conns.values()) {
+      for (const c of set) this.reject(c, 'room_closed', '보관 기간이 지나 방이 삭제되었습니다.', true);
+    }
+    this.conns.clear();
+    this.meta = null;
+    this.state = null;
   }
 
   /** 테스트·디버그용 (클라이언트에 보내지 않는다) */

@@ -107,7 +107,7 @@ export interface UpdateMessage {
   nextRoundAt: number | null;
 }
 
-export type ErrorCode = 'bad_message' | 'version' | 'not_member' | 'not_host' | 'illegal_action' | 'not_ready' | 'room_full' | 'room_started';
+export type ErrorCode = 'bad_message' | 'version' | 'not_member' | 'not_host' | 'illegal_action' | 'not_ready' | 'room_full' | 'room_started' | 'room_closed';
 
 export interface ErrorMessage {
   v: typeof PROTOCOL_VERSION;
@@ -129,4 +129,57 @@ export type ServerMessage = LobbyMessage | UpdateMessage | ErrorMessage | GameOv
 /** 클라이언트가 보낸 행동을 엔진 행동으로 (자리는 서버가 아는 접속자 자리로 강제) */
 export function toEngineAction(a: z.infer<typeof playerActionSchema>, actualSeat: Seat): PlayerAction {
   return { ...a, seat: actualSeat } as PlayerAction;
+}
+
+// ---------------------------------------------------------------------------
+// 사용자 설정 (HTTP GET/PUT /api/me/settings, D1 users.settings_json)
+// 계정에 저장해 기기를 바꿔도 유지된다. 이미지·연출은 경로가 아니라 옵션 ID로만 고른다(본인 화면에만 적용).
+// ---------------------------------------------------------------------------
+
+/** 옵션 ID (패 커스텀·이펙트 텍스트·스티커). 목록은 클라이언트에 내장, 서버는 형식만 검사 */
+const optionId = z.string().regex(/^[A-Za-z0-9_-]{1,40}$/);
+
+/** 화료 연출 선택 (null = 기본 연출) */
+const winEffectSchema = z.strictObject({
+  text: optionId.nullable().default(null),
+  sticker: optionId.nullable().default(null),
+});
+
+export const userSettingsSchema = z.strictObject({
+  /** 패 테마 (일반/블랙) */
+  tileTheme: z.enum(['regular', 'black']).default('regular'),
+  /** 켠 패 커스텀 옵션 ID (customOptions.ts) */
+  customTiles: z.array(optionId).max(50).default([]),
+  ronEffect: winEffectSchema.prefault({}),
+  tsumoEffect: winEffectSchema.prefault({}),
+});
+
+export type UserSettings = z.output<typeof userSettingsSchema>;
+export const DEFAULT_USER_SETTINGS: UserSettings = userSettingsSchema.parse({});
+/** 저장할 설정 JSON 최대 크기 */
+export const USER_SETTINGS_MAX_BYTES = 4096;
+
+/** 클라이언트가 보낸 설정 검사 (빠진 항목은 기본값, 모르는 항목·잘못된 값은 null) */
+export function parseUserSettings(data: unknown): UserSettings | null {
+  const r = userSettingsSchema.safeParse(data);
+  return r.success ? { ...r.data, customTiles: [...new Set(r.data.customTiles)] } : null;
+}
+
+/** 저장된 설정 읽기 — 형식이 바뀌어 맞지 않는 항목만 기본값으로 */
+export function readStoredSettings(raw: string | null | undefined): UserSettings {
+  let data: unknown;
+  try {
+    data = JSON.parse(raw ?? '{}');
+  } catch {
+    return structuredClone(DEFAULT_USER_SETTINGS);
+  }
+  const whole = parseUserSettings(data);
+  if (whole) return whole;
+  const obj = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+  const out = structuredClone(DEFAULT_USER_SETTINGS) as Record<string, unknown>;
+  for (const [key, schema] of Object.entries(userSettingsSchema.shape)) {
+    const r = schema.safeParse(obj[key]);
+    if (r.success) out[key] = r.data;
+  }
+  return out as UserSettings;
 }

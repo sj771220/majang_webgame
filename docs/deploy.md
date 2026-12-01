@@ -55,6 +55,26 @@ pnpm deploy:prod    # 빌드(build) → 실서비스
 SMOKE_ORIGIN=https://riichi-dev.<서브도메인>.workers.dev node packages/server/scripts/smoke.mjs https://riichi-dev.<서브도메인>.workers.dev
 ```
 
+## 관리자: 비밀번호 초기화
+
+비밀번호 찾기 기능은 없다. 사용자가 비밀번호를 잊으면 관리자가 임시 비밀번호로 초기화한다(`wrangler login` 필요).
+
+```bash
+cd packages/server
+node scripts/reset-password.mjs <로그인ID> --env dev              # dev
+node scripts/reset-password.mjs <로그인ID> --env production --yes  # 실서비스 (--yes 필수)
+node scripts/reset-password.mjs <로그인ID> --env local            # 로컬 DB
+```
+
+- 화면에 임시 비밀번호(16자)가 한 번만 표시된다. 본인에게 전달하고, 로그인 후 비밀번호를 바꾸게 한다(`POST /api/me/password`, 화면은 아직 없음).
+- 그 계정의 기존 로그인(세션)은 모두 끊기고, 로그인 시도 제한 횟수도 초기화된다.
+- 본인 확인은 관리자가 직접 한다(같이 게임하는 지인끼리 쓰는 서비스 전제).
+
+## 방 데이터 정리
+
+- 끝난 방은 종료 7일 뒤, 시작하지 않은 대기실은 생성 7일 뒤 자동 삭제(초대 링크·방 저장소). 전적은 남는다. 따로 할 일 없음.
+- 로컬에서 빨리 확인: `pnpm --filter @riichi/server exec wrangler dev --var ROOM_RETENTION_MS:5000` 후 `SMOKE_RETENTION_MS=5000 node packages/server/scripts/smoke.mjs`.
+
 ## GitHub Actions 자동 배포 (`.github/workflows/ci-deploy.yml`)
 
 - 모든 push·PR: 설치 → 타입 체크 → 테스트 → 빌드.
@@ -80,7 +100,7 @@ SMOKE_ORIGIN=https://riichi-dev.<서브도메인>.workers.dev node packages/serv
 - 로그인은 되는데 다른 기능이 401: 배포 환경은 `COOKIE_SECURE = "true"`라 https에서만 쿠키가 저장된다(workers.dev는 https).
 - 다른 도메인에서 API를 호출해야 하면 해당 환경의 `ALLOWED_ORIGINS`에 추가(같은 주소에서 쓰면 필요 없음).
 
-## 현재 상태 (2026-11-30)
+## 현재 상태 (2026-12-01)
 
 - Cloudflare 계정 서브도메인: `riichi-server.workers.dev`
 - 만든 자원: D1 `riichi-dev`·`riichi`(APAC, 마이그레이션 적용), R2 `riichi-avatars-dev`·`riichi-avatars`

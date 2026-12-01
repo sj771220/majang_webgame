@@ -63,7 +63,7 @@
    - 로그인 화면: ID·PW 입력 + **회원가입 버튼**(가입 화면: ID·PW·PW 확인·닉네임). 로그인 실패 시 가입 화면으로 자동 전환하지 않고 "ID 또는 비밀번호가 올바르지 않습니다"만 표시. 초대 링크로 들어오면 항상 로그인 화면부터.
 5. **서버**: 방 생성·초대 링크, ID/PW 계정과 DB(닉네임·전적·프로필 사진), 재접속, 시간 초과 처리
    - **상세 스펙: `docs/server-spec.md`** (Cloudflare Worker(화면+API 한 주소) + Durable Objects + D1 + R2). 구현 전 이 문서를 먼저 읽고, 바뀐 결정은 문서에 반영한다.
-   - 진행: 프로토콜·서버 뼈대·계정·방(RoomCore/RoomDO)·전적 기록·프로필 사진(R2)·배포 완료. **dev 서버 가동 중: https://riichi-dev.riichi-server.workers.dev**. 남은 것은 클라이언트 연결, production 배포 (스펙 15장).
+   - 진행: 프로토콜·서버 뼈대·계정·방(RoomCore/RoomDO)·전적 기록·프로필 사진(R2)·배포 완료. **dev 서버 가동 중: https://riichi-dev.riichi-server.workers.dev**. 사용자 설정 API(`/api/me/settings`)·비밀번호 변경·방 7일 보관 후 자동 삭제·관리자 비밀번호 초기화 스크립트(`packages/server/scripts/reset-password.mjs`) 완료(2026-12-01). 남은 것은 환경설정 창을 설정 API에 연결, production 배포 (스펙 15장).
    - **배포: `docs/deploy.md`** — Worker 하나가 화면과 API를 한 주소로 제공. `pnpm deploy:dev` / `pnpm deploy:prod`, GitHub Actions `ci-deploy.yml`.
    - 정보 노출 방지: 클라이언트에는 `getView`/`eventsFor` 결과만 보낸다. 선언 창은 선택지 없는 사람에게 'waiting'으로 보인다.
    - 위장 지연: 타패 후 다음 쯔모까지 걸린 시간으로도 창 유무가 드러나므로, 창이 열리지 않은 타패(깡·북 뽑기 포함) 뒤에 **5% 확률로 2초** 기다린 뒤 진행한다(약 20타패에 1회). `decoyDelayMs` + 설정 `decoyDelay`, 난수는 반드시 서버 쪽 crypto 난수(게임 시드 사용 금지).

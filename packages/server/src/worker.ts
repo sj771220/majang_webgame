@@ -1,8 +1,9 @@
-import { avatarUrl, getSessionUser, handleLogin, handleLogout, handleMe, handleSignup } from './auth.js';
+import { avatarUrl, getSessionUser, handleChangePassword, handleLogin, handleLogout, handleMe, handleSignup } from './auth.js';
 import { handleDeleteAvatar, handleGetAvatar, handleUploadAvatar } from './avatar.js';
 import { getStats } from './db.js';
 import type { Env } from './env.js';
 import { error, json, originAllowed, readJson } from './http.js';
+import { handleGetSettings, handlePutSettings } from './settings.js';
 
 export { RoomDO } from './room/do.js';
 export { CryptoDO } from './cryptoDo.js';
@@ -35,6 +36,9 @@ export default {
       if (path === '/api/me' && method === 'GET') return await handleMe(req, env);
       if (path === '/api/me/avatar' && method === 'POST') return await handleUploadAvatar(req, env);
       if (path === '/api/me/avatar' && method === 'DELETE') return await handleDeleteAvatar(req, env);
+      if (path === '/api/me/settings' && method === 'GET') return await handleGetSettings(req, env);
+      if (path === '/api/me/settings' && method === 'PUT') return await handlePutSettings(req, env);
+      if (path === '/api/me/password' && method === 'POST') return await handleChangePassword(req, env);
 
       if (path === '/api/rooms' && method === 'POST') return await createRoom(req, env);
 
@@ -88,6 +92,9 @@ async function connectRoom(req: Request, env: Env, roomId: string): Promise<Resp
   if (!originAllowed(req, env)) return error(403, 'bad_origin', '허용되지 않은 출처입니다.');
   const user = await getSessionUser(req, env);
   if (!user) return error(401, 'unauthorized', '로그인이 필요합니다.');
+  // 없는 방·보관 기간이 지나 삭제된 방은 객체를 깨우지 않고 거부
+  const room = await env.DB.prepare('SELECT 1 FROM rooms WHERE id = ?').bind(roomId).first();
+  if (!room) return error(404, 'no_room', '방이 없거나 삭제되었습니다.');
 
   const headers = new Headers(req.headers);
   headers.set('x-user-id', user.id);

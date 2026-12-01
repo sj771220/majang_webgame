@@ -11,6 +11,8 @@ import { clientIp, error, getCookie, json, readJson } from './http.js';
  * - 로그인 시도 제한: 5분에 ID별 10회, IP별 30회(같은 공유기로 여럿이 접속하는 경우를 고려해 IP는 넉넉히).
  *   횟수를 먼저 올리고 확인하므로 동시에 여러 요청을 보내 우회할 수 없다. 로그인에 성공하면 그 ID의 횟수는 초기화.
  * - 가입 제한: IP별 1시간에 10회.
+ * - 비밀번호 변경: 현재 비밀번호 확인(로그인과 같은 ID별 시도 제한), 바꾸면 다른 기기의 세션은 모두 끊긴다.
+ *   비밀번호 찾기는 없고, 잊으면 관리자가 임시 비밀번호로 초기화한다(scripts/reset-password.mjs, docs/deploy.md).
  */
 
 export const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
@@ -185,4 +187,37 @@ export async function handleLogout(req: Request, env: Env): Promise<Response> {
 export async function handleMe(req: Request, env: Env): Promise<Response> {
   const user = await getSessionUser(req, env);
   return user ? json({ user: publicUser(user) }) : error(401, 'unauthorized', '로그인이 필요합니다.');
+}
+
+interface PasswordChange {
+  currentPassword?: unknown;
+  newPassword?: unknown;
+}
+
+export async function handleChangePassword(req: Request, env: Env): Promise<Response> {
+  const user = await getSessionUser(req, env);
+  if (!user) return error(401, 'unauthorized', '로그인이 필요합니다.');
+  const body = await readJson<PasswordChange>(req);
+  if (!body || typeof body.currentPassword !== 'string') return error(400, 'bad_request', '현재 비밀번호를 입력하세요.');
+  if (!validPassword(body.newPassword)) return error(400, 'bad_password', '비밀번호는 8~128자입니다.');
+
+  // 세션을 가로챈 사람이 현재 비밀번호를 무차별 대입하지 못하게 로그인과 같은 ID별 횟수를 쓴다
+  const idKey = `id:${user.loginId.toLowerCase()}`;
+  const allowed = await consumeAttempts(env, [{ key: idKey, max: LOGIN_LIMIT_PER_ID, windowMs: LOGIN_WINDOW_MS }]);
+  if (!allowed) return error(429, 'too_many_attempts', '시도가 너무 많습니다. 잠시 후 다시 시도하세요.');
+
+  const hasher = hasherFor(env, user.loginId);
+  const row = await env.DB.prepare('SELECT pw_hash FROM users WHERE id = ?').bind(user.id).first<{ pw_hash: string }>();
+  if (!row || !(await hasher.verify(body.currentPassword, row.pw_hash))) {
+    return error(403, 'wrong_password', '현재 비밀번호가 올바르지 않습니다.');
+  }
+  const newHash = await hasher.hash(body.newPassword);
+  await env.DB.batch([
+    env.DB.prepare('UPDATE users SET pw_hash = ? WHERE id = ?').bind(newHash, user.id),
+    // 다른 기기·탈취된 세션까지 모두 끊고, 지금 기기에는 새 세션을 준다
+    env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id),
+    env.DB.prepare('DELETE FROM login_failures WHERE key = ?').bind(idKey),
+  ]);
+  const token = await createSession(env, user.id);
+  return json({ ok: true }, 200, { 'set-cookie': sessionCookie(env, token, SESSION_TTL_MS / 1000) });
 }

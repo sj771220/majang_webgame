@@ -95,6 +95,36 @@ async function main() {
   const badStatuses = await Promise.all(badKeys.map(async (k) => (await fetch(BASE + '/api/avatars/' + k)).status));
   check(badStatuses.every((s) => s === 404), '잘못된 사진 키 거부');
 
+  // --- 설정 ---
+  const s0 = await api('/api/me/settings', { cookie: users[0].cookie });
+  check(s0.status === 200 && s0.data?.settings?.tileTheme === 'regular' && s0.data.settings.customTiles.length === 0, '설정 조회 (처음엔 기본값)');
+  const newSettings = { tileTheme: 'black', customTiles: ['smoke-opt'], ronEffect: { text: 'ron1', sticker: null }, tsumoEffect: { text: null, sticker: 'st1' } };
+  const sPut = await api('/api/me/settings', { method: 'PUT', body: newSettings, cookie: users[0].cookie });
+  const sGet = await api('/api/me/settings', { cookie: users[0].cookie });
+  check(sPut.status === 200 && JSON.stringify(sGet.data?.settings) === JSON.stringify(newSettings), '설정 저장 후 다시 조회하면 그대로');
+  const sBad = await Promise.all([
+    api('/api/me/settings', { method: 'PUT', body: { tileTheme: 'pink' }, cookie: users[0].cookie }),
+    api('/api/me/settings', { method: 'PUT', body: { evil: '<script>' }, cookie: users[0].cookie }),
+    api('/api/me/settings', { method: 'PUT', body: newSettings }),
+    api('/api/me/settings', { method: 'PUT', body: newSettings, cookie: users[0].cookie, origin: 'https://evil.example' }),
+  ]);
+  check(sBad.map((r) => r.status).join() === '400,400,401,403', `잘못된 설정·비로그인·다른 출처 거부 (${sBad.map((r) => r.status).join()})`);
+  check((await api('/api/me/settings', { cookie: users[1].cookie })).data?.settings?.tileTheme === 'regular', '설정은 계정별 (다른 계정에 영향 없음)');
+
+  // --- 비밀번호 변경 (users[3]: 이후 방 입장에는 새 쿠키 사용) ---
+  const other = await api('/api/auth/login', { method: 'POST', body: { loginId: users[3].loginId, password: 'password123' } });
+  const pwWrong = await api('/api/me/password', { method: 'POST', body: { currentPassword: 'nope-nope', newPassword: 'newpassword1' }, cookie: users[3].cookie });
+  check(pwWrong.status === 403, '비밀번호 변경: 현재 비밀번호가 틀리면 거부');
+  const pwOk = await api('/api/me/password', { method: 'POST', body: { currentPassword: 'password123', newPassword: 'newpassword1' }, cookie: users[3].cookie });
+  check(pwOk.status === 200 && pwOk.cookie, '비밀번호 변경 + 새 세션');
+  check((await api('/api/me', { cookie: other.cookie })).status === 401 && (await api('/api/me', { cookie: users[3].cookie })).status === 401,
+    '비밀번호 변경 시 다른 기기·예전 세션 모두 끊김');
+  users[3].cookie = pwOk.cookie;
+  check((await api('/api/me', { cookie: users[3].cookie })).status === 200, '변경한 기기는 새 세션으로 계속 로그인');
+  const oldPw = await api('/api/auth/login', { method: 'POST', body: { loginId: users[3].loginId, password: 'password123' } });
+  const newPw = await api('/api/auth/login', { method: 'POST', body: { loginId: users[3].loginId, password: 'newpassword1' } });
+  check(oldPw.status === 401 && newPw.status === 200, '예전 비밀번호로는 로그인 불가, 새 비밀번호로 로그인');
+
   // --- 방 ---
   const room = await api('/api/rooms', { method: 'POST', body: { mode: 4 }, cookie: users[0].cookie });
   check(room.status === 201 && room.data?.inviteToken, '방 생성 + 초대 토큰');
@@ -144,6 +174,24 @@ async function main() {
   check(stats.status === 200 && stats.data.games === 0, '전적 조회 (아직 0판)');
 
   [...socks, re].forEach((s) => { try { s.ws.close(); } catch {} });
+
+  // --- 방 보관 기간 (로컬 전용: `wrangler dev --var ROOM_RETENTION_MS:5000` + SMOKE_RETENTION_MS=5000) ---
+  const retention = Number(process.env.SMOKE_RETENTION_MS ?? 0);
+  if (retention > 0) {
+    const temp = await api('/api/rooms', { method: 'POST', body: { mode: 3 }, cookie: users[0].cookie });
+    const waiting = openWs(temp.data.roomId, users[0].cookie);
+    await waiting.opened;
+    await waiting.next((m) => m.type === 'lobby');
+    const closed = new Promise((resolve) => waiting.ws.addEventListener('close', (e) => resolve(e.code), { once: true }));
+    await new Promise((r) => setTimeout(r, retention + 4000));
+    const err = waiting.messages.find((m) => m.type === 'error');
+    check(err?.code === 'room_closed' && (await closed) === 4000, '보관 기간이 지난 대기실: 접속 중인 사람에게 room_closed 후 끊김');
+    check((await api(`/api/invites/${temp.data.inviteToken}`)).status === 404, '보관 기간이 지난 방의 초대 링크는 404');
+    const late = openWs(temp.data.roomId, users[0].cookie);
+    const lateOpened = await late.opened.then(() => true, () => false);
+    check(!lateOpened, '삭제된 방에는 다시 접속할 수 없음');
+    try { late.ws.close(); } catch {}
+  }
   console.log(failures ? `\n실패 ${failures}건` : '\n모두 통과');
   process.exit(failures ? 1 : 0);
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PROTOCOL_VERSION, type UpdateMessage } from '@riichi/protocol';
-import { RESTORE_GRACE_MS, RoomCore, ROUND_RESULT_MS } from '../src/room/core.js';
+import { RESTORE_GRACE_MS, ROOM_RETENTION_MS, RoomCore, ROUND_RESULT_MS } from '../src/room/core.js';
 import { stackWall } from '../../engine/test/helpers.js';
 import { computeGameStats } from '../src/room/stats.js';
 import { FakeClock, FakeConn, MemoryStorage, makeHooks, member } from './fakes.js';
@@ -436,3 +436,54 @@ describe('전적 집계', () => {
 
 // 타입 확인용
 export type _U = UpdateMessage;
+
+describe('방 보관 기간', () => {
+  it('대기실은 생성 7일 뒤, 진행 중은 없음, 끝난 방은 종료 7일 뒤', () => {
+    const storage = new MemoryStorage();
+    const clock = new FakeClock();
+    const core = new RoomCore(storage, clock, makeHooks().hooks);
+    expect(core.expiresAt()).toBeNull(); // 아직 없는 방
+    const created = clock.now();
+    core.init('room-e', 3, 'u0');
+    expect(core.expiresAt()).toBe(created + ROOM_RETENTION_MS);
+    expect(core.expiresAt(5000)).toBe(created + 5000);
+
+    const conns = ['u0', 'u1', 'u2'].map((u) => new FakeConn(u));
+    conns.forEach((c) => core.connect(c, member(c.userId)));
+    clock.advance(60_000);
+    send(core, conns[0]!, { type: 'start' });
+    expect(core.expiresAt()).toBeNull();
+
+    let guard = 0;
+    while (core.status === 'playing') {
+      clock.runNext();
+      expect(++guard).toBeLessThan(20000);
+    }
+    expect(core.expiresAt()).toBe(storage.meta!.endedAt! + ROOM_RETENTION_MS);
+    // 재시작(복구) 후에도 같은 값
+    const again = new RoomCore(storage, clock, makeHooks().hooks);
+    expect(again.expiresAt()).toBe(storage.meta!.endedAt! + ROOM_RETENTION_MS);
+  });
+
+  it('생성 시각이 없는 예전 대기실은 지금부터 계산', () => {
+    const storage = new MemoryStorage();
+    const clock = new FakeClock();
+    storage.meta = { roomId: 'old', mode: 4, hostUserId: 'u0', status: 'lobby', members: [], seats: null, seed: null, gameId: null, startedAt: null, endedAt: null };
+    const core = new RoomCore(storage, clock, makeHooks().hooks);
+    expect(core.expiresAt(1000, 42)).toBe(1042);
+  });
+
+  it('삭제(shutdown)하면 모든 접속을 room_closed로 끊고 이후 요청은 없는 방으로 거부', () => {
+    const x = setup(3);
+    x.core.shutdown();
+    for (const c of x.conns) {
+      expect(c.last('error')!.code).toBe('room_closed');
+      expect(c.closed).toEqual({ code: 4000, reason: 'room_closed' });
+    }
+    const late = new FakeConn('u9');
+    x.core.connect(late, member('u9'));
+    expect(late.last('error')!.code).toBe('not_member');
+    expect(x.core.expiresAt()).toBeNull();
+    x.core.disconnect(x.conns[0]!); // 끊김 이벤트가 뒤늦게 와도 오류 없음
+  });
+});

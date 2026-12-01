@@ -57,6 +57,7 @@ Worker  (API 라우팅, 인증, 정적 리소스 제외)
 2. **대기실**: 링크로 들어와 로그인한 사람이 참가자로 등록. 인원(3 또는 4)이 차면 방장이 시작. 자리는 서버가 crypto 난수로 섞어 배정.
 3. **진행**: RoomDO가 엔진으로 게임 진행(6장).
 4. **종료**: `gameEnd` 후 결과를 D1에 기록(9장), 방은 결과 열람 전용으로 7일 보관 후 삭제.
+5. **삭제 (구현, 2026-12-01)**: 끝난 방은 종료 7일 뒤, 시작하지 않은 대기실은 생성 7일 뒤 RoomDO 알람으로 삭제 — D1 `rooms` 행(초대 링크)을 지우고 객체 저장소를 비운다. 전적(`games`·`game_players`·통계)은 남는다. 접속 중이던 사람은 `room_closed`(코드 4000)로 끊기고, 이후 초대 링크는 404, 방 WebSocket은 Worker가 D1에서 방을 확인해 거부. 전적 기록이 남아 있으면(재시도 중) 기록이 끝난 뒤 삭제. 진행 중인 방은 삭제하지 않는다(끊겨도 자동 진행으로 끝나므로 끝난 뒤 7일).
 - 참가자 목록은 시작 시 고정. 시작 후 새 사람은 들어올 수 없고, 참가자만 재접속 가능(공통 규칙 3).
 - 방 객체 ID: `env.ROOM.idFromName(roomId)`. 초대 토큰 → roomId 매핑은 D1 `rooms` 테이블.
 - **결정 필요 — 방장 이탈**: 제안값 = 대기실에서 방장이 나가면 다음 참가자가 방장이 된다.
@@ -128,11 +129,11 @@ yaku_stats   (user_id, mode, yaku_id, count, PRIMARY KEY(user_id, mode, yaku_id)
   - 화료율 = `wins / rounds`, 방총율 = `deal_ins / rounds` (`RoundResult.wins[].seat`·`from`으로 집계, 더블 론은 화료자마다)
   - 역 달성 횟수 = `yaku_stats` upsert(`wins[].score.yaku[].id`)
   - 최근 전적 그래프 = `game_players` ⋈ `games` 최근 20판(`ended_at` 인덱스)
-- **결정 필요 — 사용자 설정 저장 위치**(패 테마·커스텀 옵션·화료 연출): 제안값 = `users.settings_json`에 저장해 기기를 바꿔도 유지.
+- **사용자 설정 (구현, 2026-12-01)**: 패 테마·패 커스텀 옵션·화료 연출을 `users.settings_json`에 저장해 기기를 바꿔도 유지. 형식은 `@riichi/protocol`의 `userSettingsSchema`(옵션 ID만 저장, 모르는 항목 거부, 4KB 이하). 저장된 값이 형식 변경으로 맞지 않으면 그 항목만 기본값.
 
 ## 10. 이미지
 
-- 패 이미지: 제작자만 프로젝트에 내장(Pages에서 제공). 사용자 선택은 옵션 ID로 저장하고 본인 화면에만 적용.
+- 패 이미지: 제작자만 프로젝트에 내장(Worker 정적 자원으로 제공). 사용자 선택은 옵션 ID로 저장하고 본인 화면에만 적용.
 - 프로필 사진 (확정, 2026-11-30): 계정당 1장.
   - 브라우저에서 **가운데 기준 정사각형 자동 자르기** → 256×256 WebP(용량 초과 시 화질 낮춰 재시도). 캔버스에 다시 그려 촬영 위치 등 메타데이터 제거.
   - `POST /api/me/avatar`(로그인 필수, 본문 = 이미지 바이트): 파일 앞부분 바이트로 PNG·JPEG·WebP 판정, 200KB 이하, SVG 거부 → R2 `avatars/{userId}/{난수}.{확장자}` 저장, `users.avatar_key` 갱신, 예전 사진 삭제. `DELETE /api/me/avatar`로 삭제.
@@ -196,12 +197,12 @@ yaku_stats   (user_id, mode, yaku_id, count, PRIMARY KEY(user_id, mode, yaku_id)
 
 출처(2026-11-30 확인): Cloudflare 공식 요금 문서 — Durable Objects, D1, R2, Workers pricing 페이지.
 
-## 13. 결정 필요 목록 (제안값으로 진행 중)
+## 13. 결정 목록
 
 1. 가입 방식 — **확정**: 로그인 화면의 회원가입 버튼으로 따로 가입 (4장).
-2. 방장 이탈 — 제안: 다음 참가자가 방장.
-3. 국 종료 후 진행 — 제안: 모두 확인 또는 15초.
-4. 사용자 설정 저장 위치 — 제안: D1 `users.settings_json`.
+2. 방장 이탈 — 제안값으로 구현: 대기실에서 방장이 나가면 다음 참가자가 방장(만든 사람은 다시 들어와도 방장 유지되지 않음). 제작자 확인 전.
+3. 국 종료 후 진행 — 제안값으로 구현: 모두 확인 또는 15초. 제작자 확인 전.
+4. 사용자 설정 저장 위치 — **구현**: D1 `users.settings_json`, `GET`/`PUT /api/me/settings` (9장).
 5. 리플레이 저장·시드 공개 — 미정(행동 기록은 이미 남으므로 나중에 추가 가능).
 6. 타이머 방식 — 1차는 메모리 타이머, 판수가 늘면 알람 + Hibernation으로 전환.
 
@@ -215,7 +216,7 @@ yaku_stats   (user_id, mode, yaku_id, count, PRIMARY KEY(user_id, mode, yaku_id)
 6. 프로필 사진(R2).
 7. 배포 파이프라인(dev/prod).
 
-## 15. 구현 현황 (2026-11-30, 메인 PC)
+## 15. 구현 현황 (2026-12-01 갱신, 메인 PC)
 
 스펙 14장 순서 기준.
 
@@ -229,7 +230,7 @@ yaku_stats   (user_id, mode, yaku_id, count, PRIMARY KEY(user_id, mode, yaku_id)
 | 6 | 프로필 사진(R2): 업로드·검사·제공·삭제, 클라이언트 자르기·기본 아이콘 | 완료 | `src/avatar.ts`, `packages/client/src/avatar` |
 | 7 | 배포 파이프라인(dev/prod) | 완료: 자원 생성, **dev 배포(https://riichi-dev.riichi-server.workers.dev)·실주소 스모크 통과**, Actions CI 통과. production 배포·Actions 자동 배포(토큰)는 남음 | `wrangler.toml`, `.github/workflows/ci-deploy.yml`, `docs/deploy.md` |
 
-- 13장 "결정 필요" 1~4번 반영: 가입은 회원가입 버튼으로 따로(로그인 실패는 `invalid_credentials` 하나), 대기실 방장 이탈 시 다음 참가자, 국 결과는 전원 확인 또는 15초, 설정 저장은 아직 클라이언트(localStorage) — `users.settings_json` 컬럼만 준비.
+- 13장 "결정 필요" 1~4번 반영: 가입은 회원가입 버튼으로 따로(로그인 실패는 `invalid_credentials` 하나), 대기실 방장 이탈 시 다음 참가자, 국 결과는 전원 확인 또는 15초, 설정 저장은 서버 API 완료(2026-12-01) — 화면(환경설정 창)은 아직 localStorage라 API 연결이 남음.
 - 검증: 단위 테스트(`packages/server/test`), 로컬 런타임 스모크 테스트 30항목(프로필 사진 포함)(`node packages/server/scripts/smoke.mjs`), 서버 강제 재시작 후 진행 중 게임 복구(같은 자리 복귀) 확인.
 - HTTP API:
   - `POST /api/auth/login` `{loginId, password}` → 200 / 401 `invalid_credentials` / 429
@@ -241,7 +242,9 @@ yaku_stats   (user_id, mode, yaku_id, count, PRIMARY KEY(user_id, mode, yaku_id)
   - `GET /api/users/me/stats?mode=3|4` → 1위율·화료율·방총율·역 달성 횟수·최근 20판
   - `POST /api/me/avatar` (본문 = 이미지 바이트) → `{avatarUrl}` / 401 / 413 / 415, `DELETE /api/me/avatar`
   - `GET /api/avatars/{userId}/{난수}.{확장자}` (공개)
-- 남은 것: 배포, 방 7일 보관 후 삭제(DO 알람), 클라이언트 연결(로그인·대기실 화면 — 디자인 이미지 대기).
+  - `GET /api/me/settings` → `{settings}`, `PUT /api/me/settings` (본문 = 설정 전체, 빠진 항목은 기본값) → `{settings}` / 400 `bad_settings` / 413
+  - `POST /api/me/password` `{currentPassword, newPassword}` → 200(새 세션 쿠키, 다른 세션 모두 끊김) / 403 `wrong_password` / 429
+- 남은 것: production 배포, 환경설정 창을 설정 API에 연결, 게임 테이블 정식 디자인.
 
 ### 15-1. 코드 검토 반영 (2026-11-30)
 
@@ -257,3 +260,11 @@ yaku_stats   (user_id, mode, yaku_id, count, PRIMARY KEY(user_id, mode, yaku_id)
 - **기타**: 동시 가입 UNIQUE 충돌 → 409, 프로필 사진은 200KB를 넘는 순간 읽기 중단(분할 전송 대비).
 - 검증: 단위 테스트 159개(엔진 36·방 서버 26 포함, 실제 스키마에 전적 SQL 실행), 무작위 방 시험 40판(행동·잘못된 행동·끊김·재접속·타이머 혼합, 종료 후 행동 무시, 기록만으로 같은 결과 복원), 로컬 런타임에서 동시 15회 로그인 시도 중 10회만 처리, dev 실주소 스모크 31항목 3회 통과.
 - 손대지 않은 것(위험 낮음): 동시에 사진 두 번 업로드 시 R2에 고아 파일이 남을 수 있음, ID별 제한을 이용한 5분 잠금(일반적인 제한 방식의 특성).
+
+### 15-2. 서버 남은 작업 마무리 (2026-12-01)
+
+- **사용자 설정 API** (`src/settings.ts`, 형식 `packages/protocol`): 9장 참고.
+- **방 7일 보관 후 삭제** (`RoomCore.expiresAt`·`shutdown`, `RoomDO` 알람): 5장 5번 참고. 알람 하나로 전적 기록 재시도와 삭제를 함께 처리(기록 재시도가 남아 있으면 1분 뒤, 아니면 삭제 시각). 알람 기능 전에 만든 방은 다음에 깨어날 때 알람을 잡는다(생성 시각이 없으면 그때부터 7일). 로컬 확인용 변수 `ROOM_RETENTION_MS`.
+- **비밀번호 변경** (`POST /api/me/password`): 현재 비밀번호 확인(로그인과 같은 ID별 시도 제한 공유), 바꾸면 그 계정의 모든 세션을 끊고 지금 기기에는 새 세션.
+- **관리자 비밀번호 초기화** (`packages/server/scripts/reset-password.mjs`, 사용법 `docs/deploy.md`): 16자 임시 비밀번호를 서버와 같은 형식(PBKDF2 10만 회)으로 해시해 D1에 넣고, 세션·로그인 시도 기록을 지운다. production은 `--yes` 필요.
+- 검증: 단위 테스트 +10(설정 형식 4, 방 보관 3, 초기화 스크립트 3 — 스크립트 해시를 서버 `verifyPassword`로 검증, SQL을 실제 스키마에 실행), 로컬 런타임 스모크(설정·비밀번호 변경·보관 5초로 줄여 대기실 삭제 확인), 로컬 DB에서 초기화 스크립트 실행 후 임시 비밀번호 로그인 확인.

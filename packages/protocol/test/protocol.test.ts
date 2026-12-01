@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PROTOCOL_VERSION, parseClientMessage, toEngineAction } from '../src/index.js';
+import { DEFAULT_USER_SETTINGS, PROTOCOL_VERSION, parseClientMessage, parseUserSettings, readStoredSettings, toEngineAction } from '../src/index.js';
 
 const msg = (o: object) => JSON.stringify({ v: PROTOCOL_VERSION, ...o });
 
@@ -22,5 +22,39 @@ describe('클라이언트 메시지 검사', () => {
 
   it('행동의 자리는 서버가 아는 자리로 강제', () => {
     expect(toEngineAction({ type: 'tsumo', seat: 3 }, 1)).toEqual({ type: 'tsumo', seat: 1 });
+  });
+});
+
+describe('사용자 설정', () => {
+  it('빈 객체는 기본값', () => {
+    expect(parseUserSettings({})).toEqual(DEFAULT_USER_SETTINGS);
+    expect(DEFAULT_USER_SETTINGS).toEqual({
+      tileTheme: 'regular', customTiles: [],
+      ronEffect: { text: null, sticker: null }, tsumoEffect: { text: null, sticker: null },
+    });
+  });
+
+  it('올바른 값은 그대로, 중복 커스텀 ID는 하나로', () => {
+    const s = parseUserSettings({ tileTheme: 'black', customTiles: ['a', 'a', 'b-1'], ronEffect: { text: 'kaboom', sticker: null } });
+    expect(s).toEqual({
+      tileTheme: 'black', customTiles: ['a', 'b-1'],
+      ronEffect: { text: 'kaboom', sticker: null }, tsumoEffect: { text: null, sticker: null },
+    });
+  });
+
+  it('모르는 항목·잘못된 값·경로 형식 ID는 거부', () => {
+    expect(parseUserSettings({ foo: 1 })).toBeNull();
+    expect(parseUserSettings({ tileTheme: 'pink' })).toBeNull();
+    expect(parseUserSettings({ customTiles: ['../x.svg'] })).toBeNull();
+    expect(parseUserSettings({ ronEffect: { text: '<script>' } })).toBeNull();
+    expect(parseUserSettings({ customTiles: Array.from({ length: 51 }, (_, i) => `o${i}`) })).toBeNull();
+    expect(parseUserSettings(null)).toBeNull();
+  });
+
+  it('저장된 값이 깨졌거나 형식이 바뀌었으면 맞지 않는 항목만 기본값', () => {
+    expect(readStoredSettings('not json')).toEqual(DEFAULT_USER_SETTINGS);
+    expect(readStoredSettings(null)).toEqual(DEFAULT_USER_SETTINGS);
+    expect(readStoredSettings(JSON.stringify({ tileTheme: 'black', customTiles: 5, old: true })))
+      .toEqual({ ...DEFAULT_USER_SETTINGS, tileTheme: 'black' });
   });
 });
