@@ -431,3 +431,107 @@
   color: #c62828;
 }
 
+
+/* ---- 대기패 표시 (WaitHints.tsx) ---- */
+.wait-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 4px 12px;
+  background: var(--paper);
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 3px 3px 0 rgba(43, 29, 18, 0.3);
+  font-size: 18px;
+}
+
+.wait-bar .wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.wait-bar .wait.furiten {
+  opacity: 0.55;
+}
+
+.wait-count {
+  font-size: 16px;
+}
+
+.muted-ink {
+  color: var(--ink-soft);
+}
+
+.furiten-label {
+  color: var(--pop-red);
+}
+
+/* 버리면 텐파이가 되는 패: 위에 작은 점 */
+.hand-tile {
+  position: relative;
+}
+
+.hand-tile.tenpai-ok::before {
+  content: '';
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: var(--pop-mint);
+  border: 2px solid var(--ink);
+}
+
+/* 마우스를 올린 패를 버렸을 때의 대기·예상 역 */
+.discard-hint {
+  position: absolute;
+  bottom: calc(100% + 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  width: max-content;
+  max-width: min(420px, 90vw);
+  padding: 8px 12px;
+  background: var(--paper);
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 4px 4px 0 rgba(43, 29, 18, 0.35);
+  font-size: 16px;
+  line-height: 1.3;
+  text-align: left;
+  pointer-events: none;
+}
+
+.discard-hint-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 17px;
+  margin-bottom: 4px;
+}
+
+.discard-hint-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 4px 0;
+  border-top: 2px dashed rgba(43, 29, 18, 0.18);
+}
+
+.discard-hint-tile {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 14px;
+}
+
+.discard-hint-note {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}

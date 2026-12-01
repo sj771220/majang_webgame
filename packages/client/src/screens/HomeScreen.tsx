@@ -4,6 +4,7 @@ import { DEV_TOOLS } from '../devTools.js';
 import { Avatar, deleteAvatar, uploadAvatar } from '../avatar/index.js';
 import { Button, Note, Paper, TableScatter } from '../ui/components.js';
 import { Scribble, TileDoodle } from '../ui/doodles.js';
+import { SettingsDialog } from '../settings/SettingsDialog.js';
 
 /** 로그인 후 첫 화면: 내 프로필 + 방 만들기 */
 export function HomeScreen({
@@ -26,6 +27,7 @@ export function HomeScreen({
   const [busy, setBusy] = useState<null | 'room' | 'photo' | 'logout'>(null);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   async function create(mode: 3 | 4) {
     setBusy('room');
@@ -147,12 +149,16 @@ export function HomeScreen({
           <Button color="paper" small disabled={busy !== null} onClick={onPassword}>
             비밀번호 변경
           </Button>
+          <Button color="paper" small disabled={busy !== null} onClick={() => setSettingsOpen(true)}>
+            환경설정
+          </Button>
           <span style={{ flex: 1 }} />
           <Button color="ghost" small disabled={busy !== null} onClick={logout}>
             로그아웃
           </Button>
         </div>
       </Paper>
+      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
     </main>
   );
 }

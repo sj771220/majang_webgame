@@ -168,6 +168,8 @@ export const userSettingsSchema = z.strictObject({
   tsumoEffect: winEffectSchema.prefault({}),
   /** 내 발성 보이스 (다른 사람에게도 이 목소리로 들림) */
   voice: voiceIdSchema.default(DEFAULT_VOICE),
+  /** 타패 힌트: 손패에 마우스를 올리면 그 패를 버렸을 때의 대기·예상 역 미니 창 (내 화면에만) */
+  discardHints: z.boolean().default(true),
   /** 소리 (이 계정의 내 화면에만) */
   sound: z
     .strictObject({

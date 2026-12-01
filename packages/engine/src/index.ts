@@ -4,3 +4,4 @@ export { createGame, apply, legalActions, previewUntilWindow, seatsToAct, timeLi
 export { getView, eventsFor, type GameView, type PublicPlayer, type SelfInfo, type ViewPhase } from './view.js';
 export { autoAction, runDisconnected } from './auto.js';
 export { decoyDelayMs } from './timing.js';
+export { waitHints, discardHint, type WaitHint, type DiscardHint, type ScorePreview } from './hints.js';

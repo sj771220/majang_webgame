@@ -47,14 +47,14 @@ function harness(serverStart: Partial<UserSettings> = {}, opts: { failGet?: bool
 describe('계정 설정 변환', () => {
   it('서버 → 화면: 모르는 커스텀 ID는 화면에서 뺌', () => {
     expect(toLocalSettings({ ...DEFAULT_USER_SETTINGS, tileTheme: 'black', customTiles: ['a', 'zz'], voice: 'milk' }, known))
-      .toEqual({ tile: { theme: 'black', customEnabled: ['a'] }, prefs: { voice: 'milk', sound: DEFAULT_USER_SETTINGS.sound } });
+      .toEqual({ tile: { theme: 'black', customEnabled: ['a'] }, prefs: { voice: 'milk', sound: DEFAULT_USER_SETTINGS.sound, discardHints: true } });
   });
   it('화면 → 서버: 모르는 커스텀 ID와 화료 연출은 보존', () => {
     const base: UserSettings = { ...DEFAULT_USER_SETTINGS, customTiles: ['a', 'zz'], ronEffect: { text: 'boom', sticker: null } };
     expect(toUserSettings(L({ theme: 'black', customEnabled: ['b'] }), base, known)).toEqual({ ...base, tileTheme: 'black', customTiles: ['b', 'zz'] });
   });
   it('보이스·소리도 계정에 저장', () => {
-    const local = L({ theme: 'regular', customEnabled: [] }, { voice: 'boy', sound: { volume: 30, voices: false, effects: true } });
+    const local = L({ theme: 'regular', customEnabled: [] }, { voice: 'boy', sound: { volume: 30, voices: false, effects: true }, discardHints: false });
     expect(toUserSettings(local, DEFAULT_USER_SETTINGS, known)).toMatchObject({ voice: 'boy', sound: { volume: 30, voices: false, effects: true } });
   });
 });

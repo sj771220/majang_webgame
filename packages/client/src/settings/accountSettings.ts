@@ -21,7 +21,7 @@ export type SyncStatus = 'loading' | 'saved' | 'saving' | 'error' | 'loadFailed'
 export function toLocalSettings(s: UserSettings, knownIds: ReadonlySet<string>): LocalSettings {
   return {
     tile: { theme: s.tileTheme as TileTheme, customEnabled: s.customTiles.filter((id) => knownIds.has(id)) },
-    prefs: { voice: s.voice, sound: { ...s.sound } },
+    prefs: { voice: s.voice, sound: { ...s.sound }, discardHints: s.discardHints },
   };
 }
 
@@ -33,6 +33,7 @@ export function toUserSettings(local: LocalSettings, base: UserSettings, knownId
     customTiles: [...new Set([...local.tile.customEnabled, ...unknownKept])],
     voice: local.prefs.voice,
     sound: { ...local.prefs.sound },
+    discardHints: local.prefs.discardHints,
   };
 }
 

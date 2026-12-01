@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { EngineMeld, FinalStanding, GameView, PlayerAction, PublicPlayer, RoundResult, Seat } from '@riichi/engine';
+import { type DiscardHint, type EngineMeld, type FinalStanding, type GameView, type PlayerAction, type PublicPlayer, type RoundResult, type Seat, discardHint } from '@riichi/engine';
 import { LIMIT_NAMES, type TileId } from '@riichi/rules';
 import type { RoomMember } from '@riichi/protocol';
 import { Avatar } from '../avatar/index.js';
@@ -8,6 +8,8 @@ import { SettingsDialog } from '../settings/SettingsDialog.js';
 import { BACK, Tile, faceNameOfId } from '../tiles/index.js';
 import { Button, Paper } from '../ui/components.js';
 import { useTableSounds } from '../sound/useTableSounds.js';
+import { usePrefs } from '../settings/PrefsContext.js';
+import { DiscardHintCard, WaitBar } from './WaitHints.js';
 import './table.css';
 
 /**
@@ -113,11 +115,11 @@ export function GameTable({ data, gameOver, devMode, devInfo, onAction, onReady,
           <div className="my-info">
             <Nameplate p={view.players[me]!} member={memberOf(me)} wind={windOf(me)} dealer={me === view.dealer} acting={view.players[me]!.acting} shout={shouts[me]} />
             {data.myDeadline !== null && <TimerBar deadline={data.myDeadline} total={view.players[me]!.timeLimitMs ?? 20000} now={now} />}
-            <HintLine view={view} />
             <Melds melds={view.players[me]!.melds} nuki={view.players[me]!.nuki} w={unit * 0.62} />
           </div>
           <ActionBar view={view} L={L} unit={unit} riichiMode={riichiMode} setRiichiMode={setRiichiMode} send={send} nameOf={nameOf} />
           {error && <div className="note error pop-in">{error}</div>}
+          <WaitBar view={view} unit={unit} />
           <Hand view={view} L={L} unit={unit} riichiMode={riichiMode} send={send} />
         </div>
       </div>
@@ -393,14 +395,34 @@ function Hand({ view, L, unit, riichiMode, send }: { view: GameView; L: Legal; u
   const { hand, drawn } = view.self;
   const rest = hand.filter((t) => t !== drawn).sort((a, b) => a - b);
   const myTurn = L.discard.size > 0 || L.riichi.size > 0;
+  const { prefs } = usePrefs();
+  const [hover, setHover] = useState<TileId | null>(null);
+  useEffect(() => setHover(null), [view, riichiMode]);
+
+  // 내 차례: 버리면 텐파이가 되는 패마다 대기·예상 역 (리치 모드면 리치 기준). 리치 중(쯔모기리만)에는 계산하지 않음
+  const hints = useMemo(() => {
+    const m = new Map<TileId, DiscardHint>();
+    if (!myTurn || view.players[view.seat]!.riichi !== 'none') return m;
+    for (const t of hand) {
+      if (!(riichiMode ? L.riichi.has(t) : L.discard.has(t))) continue;
+      const h = discardHint(view, t, { riichi: riichiMode });
+      if (h) m.set(t, h);
+    }
+    return m;
+  }, [view, riichiMode, myTurn, hand, L]);
 
   const tile = (t: TileId) => {
     const ok = riichiMode ? L.riichi.has(t) : L.discard.has(t);
-    const cls = ['hand-tile', ok ? 'can' : myTurn ? 'cannot' : '', riichiMode && ok ? 'riichi-ok' : ''].filter(Boolean).join(' ');
+    const hint = hints.get(t);
+    const cls = ['hand-tile', ok ? 'can' : myTurn ? 'cannot' : '', riichiMode && ok ? 'riichi-ok' : '', hint && !riichiMode ? 'tenpai-ok' : ''].filter(Boolean).join(' ');
     return (
       <span
         key={t}
         className={cls}
+        onMouseEnter={hint ? () => setHover(t) : undefined}
+        onMouseLeave={hint ? () => setHover((h) => (h === t ? null : h)) : undefined}
+        onFocus={hint ? () => setHover(t) : undefined}
+        onBlur={hint ? () => setHover((h) => (h === t ? null : h)) : undefined}
         role={ok ? 'button' : undefined}
         tabIndex={ok ? 0 : undefined}
         aria-label={ok ? `${faceNameOfId(t)} 버리기` : undefined}
@@ -408,6 +430,7 @@ function Hand({ view, L, unit, riichiMode, send }: { view: GameView; L: Legal; u
         onKeyDown={ok ? (e) => (e.key === 'Enter' || e.key === ' ') && (e.currentTarget as HTMLElement).click() : undefined}
       >
         <Tile art={faceNameOfId(t)} width={unit} />
+        {hint && hover === t && prefs.discardHints && <DiscardHintCard hint={hint} riichi={riichiMode} />}
       </span>
     );
   };
@@ -421,20 +444,6 @@ function Hand({ view, L, unit, riichiMode, send }: { view: GameView; L: Legal; u
           {tile(drawn)}
         </>
       )}
-    </div>
-  );
-}
-
-function HintLine({ view }: { view: GameView }) {
-  const { waits, furiten } = view.self;
-  if (waits.length === 0) return null;
-  return (
-    <div className="hint-line" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-      대기
-      {waits.map((k) => (
-        <Tile key={k} art={faceNameOfId(k * 4 + 1)} width={20} />
-      ))}
-      {furiten && <strong style={{ color: 'var(--pop-yellow)' }}>후리텐</strong>}
     </div>
   );
 }

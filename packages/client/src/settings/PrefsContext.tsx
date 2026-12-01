@@ -10,10 +10,12 @@ export type SoundPrefs = UserSettings['sound'];
 export interface Prefs {
   voice: VoiceId;
   sound: SoundPrefs;
+  /** 타패 힌트 미니 창 (손패에 마우스를 올리면 대기·예상 역) */
+  discardHints: boolean;
 }
 
 const STORAGE_KEY = 'riichi.prefs';
-export const DEFAULT_PREFS: Prefs = { voice: DEFAULT_VOICE, sound: { ...DEFAULT_USER_SETTINGS.sound } };
+export const DEFAULT_PREFS: Prefs = { voice: DEFAULT_VOICE, sound: { ...DEFAULT_USER_SETTINGS.sound }, discardHints: DEFAULT_USER_SETTINGS.discardHints };
 
 export function normalizePrefs(raw: unknown): Prefs {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Prefs>;
@@ -21,6 +23,7 @@ export function normalizePrefs(raw: unknown): Prefs {
   const vol = Number.isInteger(s.volume) && s.volume! >= 0 && s.volume! <= 100 ? s.volume! : DEFAULT_PREFS.sound.volume;
   return {
     voice: VOICE_IDS.includes(r.voice as VoiceId) ? (r.voice as VoiceId) : DEFAULT_PREFS.voice,
+    discardHints: typeof r.discardHints === 'boolean' ? r.discardHints : DEFAULT_PREFS.discardHints,
     sound: {
       volume: vol,
       voices: typeof s.voices === 'boolean' ? s.voices : DEFAULT_PREFS.sound.voices,
@@ -41,6 +44,7 @@ interface PrefsValue {
   prefs: Prefs;
   setVoice: (v: VoiceId) => void;
   setSound: (patch: Partial<SoundPrefs>) => void;
+  setDiscardHints: (on: boolean) => void;
   /** 계정 설정을 받아 통째로 적용 */
   replace: (p: Prefs) => void;
 }
@@ -58,8 +62,9 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
   }, [prefs]);
   const setVoice = useCallback((voice: VoiceId) => setPrefs((p) => ({ ...p, voice })), []);
   const setSound = useCallback((patch: Partial<SoundPrefs>) => setPrefs((p) => ({ ...p, sound: { ...p.sound, ...patch } })), []);
+  const setDiscardHints = useCallback((discardHints: boolean) => setPrefs((p) => ({ ...p, discardHints })), []);
   const replace = useCallback((p: Prefs) => setPrefs(normalizePrefs(p)), []);
-  const value = useMemo(() => ({ prefs, setVoice, setSound, replace }), [prefs, setVoice, setSound, replace]);
+  const value = useMemo(() => ({ prefs, setVoice, setSound, setDiscardHints, replace }), [prefs, setVoice, setSound, setDiscardHints, replace]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

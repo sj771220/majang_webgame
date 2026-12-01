@@ -28,7 +28,7 @@ const SYNC_TEXT: Record<SyncStatus, string> = {
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const { settings, options, setTheme, setCustom } = useTileSettings();
   const sync = useSettingsSyncStatus();
-  const { prefs, setVoice, setSound } = usePrefs();
+  const { prefs, setVoice, setSound, setDiscardHints } = usePrefs();
   const vol = prefs.sound.volume / 100;
 
   useEffect(() => {
@@ -78,6 +78,14 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
               </label>
             ))
           )}
+        </div>
+
+        <div className="settings-row">
+          <strong>타패 힌트</strong>
+          <label className="check">
+            <input type="checkbox" checked={prefs.discardHints} onChange={(e) => setDiscardHints(e.target.checked)} />
+            <span>손패에 마우스를 올리면 그 패를 버렸을 때의 대기패·예상 역을 보여 줍니다</span>
+          </label>
         </div>
 
         <div className="settings-row">

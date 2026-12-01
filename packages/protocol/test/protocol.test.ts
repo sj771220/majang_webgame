@@ -31,7 +31,7 @@ describe('사용자 설정', () => {
     expect(DEFAULT_USER_SETTINGS).toEqual({
       tileTheme: 'regular', customTiles: [],
       ronEffect: { text: null, sticker: null }, tsumoEffect: { text: null, sticker: null },
-      voice: 'girl', sound: { volume: 70, voices: true, effects: true },
+      voice: 'girl', discardHints: true, sound: { volume: 70, voices: true, effects: true },
     });
   });
 
@@ -47,7 +47,7 @@ describe('사용자 설정', () => {
     expect(s).toEqual({
       tileTheme: 'black', customTiles: ['a', 'b-1'],
       ronEffect: { text: 'kaboom', sticker: null }, tsumoEffect: { text: null, sticker: null },
-      voice: 'girl', sound: { volume: 70, voices: true, effects: true },
+      voice: 'girl', discardHints: true, sound: { volume: 70, voices: true, effects: true },
     });
   });
 
