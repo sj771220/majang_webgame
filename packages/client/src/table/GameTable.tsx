@@ -36,7 +36,8 @@ export function GameTable({ data, gameOver, devMode, devInfo, onAction, onReady,
   const { view, roster } = data;
   const n = view.players.length;
   const me = view.seat;
-  const unit = useTileUnit();
+  const { unit, rw } = useTileUnit(n);
+  const lastDiscard = useLastDiscard(data);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [riichiMode, setRiichiMode] = useState(false);
   const [readySent, setReadySent] = useState(false);
@@ -94,32 +95,28 @@ export function GameTable({ data, gameOver, devMode, devInfo, onAction, onReady,
               <Nameplate p={p} member={memberOf(p.seat)} wind={windOf(p.seat)} dealer={p.seat === view.dealer} acting={p.acting} shout={shouts[p.seat]} />
               <div className="tile-row" aria-label={`${nameOf(p.seat)} 손패 ${p.handCount}장`}>
                 {Array.from({ length: p.handCount }, (_, i) => (
-                  <Tile key={i} art={BACK} width={unit * 0.42} />
+                  <Tile key={i} art={BACK} width={unit * (areaOf(r) === 'top' ? 0.42 : 0.32)} />
                 ))}
               </div>
               <Melds melds={p.melds} nuki={p.nuki} w={unit * 0.55} />
-              <River p={p} w={unit * 0.62} />
             </div>
           );
         })}
 
         <div className="area-center">
-          <CenterBoard view={view} w={unit * 0.7} />
+          <TableCore view={view} rw={rw} posOf={(seat) => coreSide(rel(seat), n)} last={lastDiscard} windOf={windOf} />
         </div>
 
         <div className="area-bottom my-area">
-          <River p={view.players[me]!} w={unit * 0.7} />
-          <div style={{ display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap', justifyContent: 'center' }}>
+          <div className="my-info">
             <Nameplate p={view.players[me]!} member={memberOf(me)} wind={windOf(me)} dealer={me === view.dealer} acting={view.players[me]!.acting} shout={shouts[me]} />
-            <Melds melds={view.players[me]!.melds} nuki={view.players[me]!.nuki} w={unit * 0.7} />
+            {data.myDeadline !== null && <TimerBar deadline={data.myDeadline} total={view.players[me]!.timeLimitMs ?? 20000} now={now} />}
+            <HintLine view={view} />
+            <Melds melds={view.players[me]!.melds} nuki={view.players[me]!.nuki} w={unit * 0.62} />
           </div>
-
           <ActionBar view={view} L={L} unit={unit} riichiMode={riichiMode} setRiichiMode={setRiichiMode} send={send} nameOf={nameOf} />
           {error && <div className="note error pop-in">{error}</div>}
-          {data.myDeadline !== null && <TimerBar deadline={data.myDeadline} total={view.players[me]!.timeLimitMs ?? 20000} now={now} />}
-
           <Hand view={view} L={L} unit={unit} riichiMode={riichiMode} send={send} />
-          <HintLine view={view} />
         </div>
       </div>
 
@@ -225,18 +222,6 @@ function Nameplate({ p, member, wind, dealer, acting, shout }: { p: PublicPlayer
   );
 }
 
-function River({ p, w }: { p: PublicPlayer; w: number }) {
-  return (
-    <div className="river" style={{ width: w * 6 + 14 }}>
-      {p.discards.map((d, i) => (
-        <span key={i} className={d.calledBy !== undefined ? 'called' : undefined}>
-          <Tile art={faceNameOfId(d.tile)} width={w} rotate={d.riichi ? 90 : 0} {...(d.tsumogiri ? { title: '쯔모기리' } : {})} />
-        </span>
-      ))}
-    </div>
-  );
-}
-
 function Melds({ melds, nuki, w }: { melds: EngineMeld[]; nuki: TileId[]; w: number }) {
   if (melds.length === 0 && nuki.length === 0) return null;
   return (
@@ -260,21 +245,80 @@ function Melds({ melds, nuki, w }: { melds: EngineMeld[]; nuki: TileId[]; w: num
   );
 }
 
-function CenterBoard({ view, w }: { view: GameView; w: number }) {
+type CoreSide = 'bottom' | 'right' | 'top' | 'left';
+/** 화면 기준 위치: 나 = 아래, 오른쪽 사람 = 오른쪽, 맞은편 = 위, 왼쪽 사람 = 왼쪽 (3인은 위가 비어 있음) */
+const coreSide = (r: number, n: number): CoreSide => (n === 4 ? (['bottom', 'right', 'top', 'left'] as const)[r]! : (['bottom', 'right', 'left'] as const)[r]!);
+/** 각자 자기 쪽에서 읽는 방향으로 돌린다 (위 사람은 거꾸로, 좌우는 옆으로) */
+const SIDE_ROT: Record<CoreSide, number> = { bottom: 0, right: -90, top: 180, left: 90 };
+
+/**
+ * 가운데 판 + 판을 둘러싼 4방향 강(버림패).
+ * 강은 6장씩 줄을 이루고, 줄은 판에서 멀어지는 쪽으로 쌓인다(실제 테이블과 같은 배치).
+ * 강 상자(가로 W × 세로 H)를 자리 방향으로 돌려서 놓는다.
+ */
+function TableCore({
+  view, rw, posOf, last, windOf,
+}: {
+  view: GameView;
+  rw: number;
+  posOf: (seat: Seat) => CoreSide;
+  last: { seat: Seat; tile: TileId } | null;
+  windOf: (seat: Seat) => string;
+}) {
+  const th = (rw * 4) / 3;
+  const W = Math.ceil(rw * 6 + (th - rw) + 5 + 10); // 6장 + 리치 선언패 1장이 옆으로 누운 만큼 + 간격·여백
+  const H = Math.ceil((th + 1) * 4 + 10); // 4줄
+  const bySide = new Map<CoreSide, PublicPlayer>(view.players.map((p) => [posOf(p.seat), p]));
+  const cell = (side: CoreSide, area: string) => {
+    const p = bySide.get(side);
+    return (
+      <div className="core-cell" style={{ gridArea: area }}>
+        {p && (
+          <div className="river-box" style={{ width: W, height: H, transform: `translate(-50%, -50%) rotate(${SIDE_ROT[side]}deg)` }} aria-label={`${windOf(p.seat)}가 버림패 ${p.discards.length}장`}>
+            {p.discards.map((d, i) => {
+              const isLast = last !== null && last.seat === p.seat && last.tile === d.tile && i === p.discards.length - 1;
+              return (
+                <span key={i} className={[d.calledBy !== undefined ? 'called' : '', isLast ? 'last' : ''].filter(Boolean).join(' ') || undefined}>
+                  <Tile art={faceNameOfId(d.tile)} width={rw} rotate={d.riichi ? 90 : 0} {...(d.tsumogiri ? { title: '쯔모기리' } : {})} />
+                </span>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
   const shown = view.doraIndicators;
   return (
-    <div className="center-board">
-      <div className="round">
-        {WIND[view.roundWind]} {view.dealer + 1}국
+    // 3인은 맞은편이 없으므로 위쪽 강 줄을 비운다
+    <div className="core" style={{ gridTemplateColumns: `${H}px ${W}px ${H}px`, gridTemplateRows: `${bySide.has('top') ? H : 0}px ${W}px ${H}px` }}>
+      {cell('top', 'top')}
+      {cell('left', 'left')}
+      <div className="center-board" style={{ gridArea: 'mid', width: W - 8, height: W - 8, placeSelf: 'center' }}>
+        <div className="round">
+          {WIND[view.roundWind]} {view.dealer + 1}국
+        </div>
+        <div className="sub">
+          {view.honba}본장 · 공탁 {view.kyoutaku}
+        </div>
+        <div className="sub">남은 패 {view.wallCount}</div>
+        <div className="tile-row" aria-label="도라 표시패" style={{ justifyContent: 'center' }}>
+          {Array.from({ length: 5 }, (_, i) => (
+            <Tile key={i} art={i < shown.length ? faceNameOfId(shown[i]!) : BACK} width={Math.round(rw * 0.85)} />
+          ))}
+        </div>
+        {/* 판 가장자리에 각 자리 바람 (그 사람 쪽을 향하게) */}
+        {view.players.map((p) => {
+          const side = posOf(p.seat);
+          return (
+            <span key={p.seat} className={`edge-wind edge-${side}${p.seat === view.dealer ? ' dealer' : ''}${p.acting ? ' acting' : ''}`} style={{ transform: `rotate(${SIDE_ROT[side]}deg)` }}>
+              {windOf(p.seat)}
+            </span>
+          );
+        })}
       </div>
-      <div className="sub">
-        {view.honba}본장 · 공탁 {view.kyoutaku} · 남은 패 {view.wallCount}
-      </div>
-      <div className="tile-row" aria-label="도라 표시패">
-        {Array.from({ length: 5 }, (_, i) => (
-          <Tile key={i} art={i < shown.length ? faceNameOfId(shown[i]!) : BACK} width={w} />
-        ))}
-      </div>
+      {cell('right', 'right')}
+      {cell('bottom', 'bottom')}
     </div>
   );
 }
@@ -571,16 +615,38 @@ function YakumanToast({ data }: { data: TableData }) {
 // 훅
 // ---------------------------------------------------------------------------
 
-/** 화면 크기에 맞춘 손패 1장 가로 px */
-function useTileUnit(): number {
-  const calc = () => Math.round(Math.max(26, Math.min(54, window.innerWidth / 22, window.innerHeight / 15)));
+/** 화면 크기에 맞춘 패 크기: unit = 손패 1장 가로 px, rw = 강(버림패) 1장 가로 px */
+function useTileUnit(n: number): { unit: number; rw: number } {
+  const calc = () => {
+    const unit = Math.round(Math.max(26, Math.min(54, window.innerWidth / 22, window.innerHeight / 15)));
+    // 세로: 위쪽 막대(60) + 맞은편 줄(4인 50) + 내 영역(이름표 줄 50 + 행동 버튼 52 + 손패 + 간격) 을 뺀 높이에 가운데 판+강(≈ 17×rw + 53)을 맞춘다
+    const bottom = unit * (4 / 3) + 10 + 50 + 52 + 24;
+    // 4인: 판+강 높이 ≈ 17×rw + 53 / 3인: 위쪽 강 줄이 없어 ≈ 11.7×rw + 38
+    const byH = n === 4 ? (window.innerHeight - 60 - 50 - bottom - 16 - 53) / 17 : (window.innerHeight - 60 - bottom - 16 - 38) / 11.7;
+    // 가로: 양옆 이름표 자리(약 300px씩)를 남긴다
+    const byW = (window.innerWidth - 600 - 53) / 17;
+    return { unit, rw: Math.round(Math.max(16, Math.min(34, byH, byW))) };
+  };
   const [u, setU] = useState(calc);
   useEffect(() => {
     const on = () => setU(calc());
     window.addEventListener('resize', on);
     return () => window.removeEventListener('resize', on);
-  }, []);
+  }, [n]);
   return u;
+}
+
+/** 방금 버려진 패 (강에서 표시) — 다음 타패 전까지 유지 */
+function useLastDiscard(data: TableData): { seat: Seat; tile: TileId } | null {
+  const [last, setLast] = useState<{ seat: Seat; tile: TileId } | null>(null);
+  useEffect(() => {
+    for (let i = data.events.length - 1; i >= 0; i--) {
+      const e = data.events[i]!;
+      if (e.type === 'discard') return setLast({ seat: e.seat, tile: e.tile });
+      if (e.type === 'roundStart') return setLast(null);
+    }
+  }, [data.seq, data.events]);
+  return last;
 }
 
 /** 타이머 표시용 현재 시각 (필요할 때만 0.25초마다 갱신) */

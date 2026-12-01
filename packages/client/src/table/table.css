@@ -39,7 +39,7 @@
 
 .table-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas:
     '. top .'
@@ -86,6 +86,14 @@
 .area-left,
 .area-right {
   align-self: center;
+}
+
+/* 맞은편: 이름표와 손패 뒷면을 한 줄로 (세로 공간 절약) */
+.seat-area.area-top {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
 }
 
 /* 이름표 */
@@ -165,22 +173,6 @@
   gap: 2px;
 }
 
-.river {
-  display: flex;
-  flex-wrap: wrap;
-  align-content: flex-start;
-  gap: 1px;
-  padding: 4px;
-  min-height: 40px;
-  background: rgba(255, 248, 231, 0.18);
-  border: 2px dashed rgba(43, 29, 18, 0.35);
-  border-radius: 10px;
-}
-
-.river .called {
-  opacity: 0.35;
-}
-
 .melds {
   display: flex;
   flex-wrap: wrap;
@@ -194,31 +186,120 @@
   gap: 1px;
 }
 
-/* 가운데 판 */
-.center-board {
+/* 가운데 판 + 둘러싼 강 */
+.core {
   display: grid;
+  grid-template-areas:
+    '. top .'
+    'left mid right'
+    '. bottom .';
+}
+
+.core-cell {
+  position: relative;
+}
+
+.river-box {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 1px;
+  padding: 5px;
+  background: rgba(255, 248, 231, 0.14);
+  border: 2px dashed rgba(43, 29, 18, 0.3);
+  border-radius: 10px;
+  transform-origin: 50% 50%;
+}
+
+.river-box .called {
+  opacity: 0.35;
+}
+
+.river-box .last {
+  outline: 3px solid var(--pop-red);
+  outline-offset: 0;
+  border-radius: 4px;
+}
+
+.center-board {
+  position: relative;
+  display: grid;
+  align-content: center;
   justify-items: center;
-  gap: 6px;
-  padding: 12px 18px;
+  gap: 4px;
   background: var(--paper);
   border: 3px solid var(--ink);
   border-radius: var(--wobbly);
-  box-shadow: 6px 7px 0 rgba(43, 29, 18, 0.35);
+  box-shadow: 5px 6px 0 rgba(43, 29, 18, 0.35);
   text-align: center;
-  transform: rotate(-1deg);
 }
 
 .center-board .round {
-  font-size: 30px;
+  font-size: 28px;
   line-height: 1;
 }
 
 .center-board .sub {
-  font-size: 16px;
+  font-size: 15px;
+  line-height: 1.1;
   color: var(--ink-soft);
 }
 
+/* 판 가장자리 바람 표시 */
+.edge-wind {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  font-size: 16px;
+  background: #fff;
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+}
+
+.edge-wind.dealer {
+  background: var(--pop-red);
+  color: #fff;
+}
+
+.edge-wind.acting {
+  box-shadow: 0 0 0 4px var(--pop-yellow);
+}
+
+.edge-bottom {
+  bottom: -14px;
+  left: calc(50% - 13px);
+}
+
+.edge-top {
+  top: -14px;
+  left: calc(50% - 13px);
+}
+
+.edge-left {
+  left: -14px;
+  top: calc(50% - 13px);
+}
+
+.edge-right {
+  right: -14px;
+  top: calc(50% - 13px);
+}
+
 /* 내 손패 */
+.my-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 16px;
+  min-height: 46px;
+}
+
 .my-area {
   display: grid;
   gap: 8px;
@@ -266,6 +347,10 @@
   justify-content: center;
   align-items: center;
   min-height: 52px;
+}
+
+.my-area {
+  gap: 4px;
 }
 
 .timer {
