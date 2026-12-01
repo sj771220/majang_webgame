@@ -98,7 +98,10 @@ async function main() {
   // --- 설정 ---
   const s0 = await api('/api/me/settings', { cookie: users[0].cookie });
   check(s0.status === 200 && s0.data?.settings?.tileTheme === 'regular' && s0.data.settings.customTiles.length === 0, '설정 조회 (처음엔 기본값)');
-  const newSettings = { tileTheme: 'black', customTiles: ['smoke-opt'], ronEffect: { text: 'ron1', sticker: null }, tsumoEffect: { text: null, sticker: 'st1' } };
+  const newSettings = {
+    tileTheme: 'black', customTiles: ['smoke-opt'], ronEffect: { text: 'ron1', sticker: null }, tsumoEffect: { text: null, sticker: 'st1' },
+    voice: 'milk', sound: { volume: 40, voices: true, effects: false },
+  };
   const sPut = await api('/api/me/settings', { method: 'PUT', body: newSettings, cookie: users[0].cookie });
   const sGet = await api('/api/me/settings', { cookie: users[0].cookie });
   check(sPut.status === 200 && JSON.stringify(sGet.data?.settings) === JSON.stringify(newSettings), '설정 저장 후 다시 조회하면 그대로');
