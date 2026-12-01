@@ -100,11 +100,13 @@ async function main() {
   check(s0.status === 200 && s0.data?.settings?.tileTheme === 'regular' && s0.data.settings.customTiles.length === 0, '설정 조회 (처음엔 기본값)');
   const newSettings = {
     tileTheme: 'black', customTiles: ['smoke-opt'], ronEffect: { text: 'ron1', sticker: null }, tsumoEffect: { text: null, sticker: 'st1' },
-    voice: 'milk', sound: { volume: 40, voices: true, effects: false },
+    voice: 'milk', discardHints: false, sound: { volume: 40, voices: true, effects: false },
   };
   const sPut = await api('/api/me/settings', { method: 'PUT', body: newSettings, cookie: users[0].cookie });
   const sGet = await api('/api/me/settings', { cookie: users[0].cookie });
-  check(sPut.status === 200 && JSON.stringify(sGet.data?.settings) === JSON.stringify(newSettings), '설정 저장 후 다시 조회하면 그대로');
+  // 보낸 항목만 비교 (설정 항목이 늘어나도 깨지지 않게)
+  const savedOk = Object.entries(newSettings).every(([k, v]) => JSON.stringify(sGet.data?.settings?.[k]) === JSON.stringify(v));
+  check(sPut.status === 200 && savedOk, '설정 저장 후 다시 조회하면 그대로');
   const sBad = await Promise.all([
     api('/api/me/settings', { method: 'PUT', body: { tileTheme: 'pink' }, cookie: users[0].cookie }),
     api('/api/me/settings', { method: 'PUT', body: { evil: '<script>' }, cookie: users[0].cookie }),
