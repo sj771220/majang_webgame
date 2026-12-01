@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { ApiError, api, type User } from '../api.js';
+import { DEV_TOOLS } from '../devTools.js';
 import { Avatar, deleteAvatar, uploadAvatar } from '../avatar/index.js';
 import { Button, Note, Paper, TableScatter } from '../ui/components.js';
 import { Scribble, TileDoodle } from '../ui/doodles.js';
@@ -116,13 +117,17 @@ export function HomeScreen({
             <TileDoodle pins={2} size={46} />
             4인 마작
           </Button>
-          {/* 개발자 모드: 바로 시작, 나머지 참가자는 쯔모기리 봇 (서버·전적 기록 없음) */}
-          <Button small color="paper" disabled={busy !== null} onClick={() => onDevGame(3)}>
-            3인 개발자 모드
-          </Button>
-          <Button small color="paper" disabled={busy !== null} onClick={() => onDevGame(4)}>
-            4인 개발자 모드
-          </Button>
+          {/* 개발자 모드: 바로 시작, 나머지 참가자는 쯔모기리 봇 (서버·전적 기록 없음). 실서비스 빌드에서는 숨김 */}
+          {DEV_TOOLS && (
+            <>
+              <Button small color="paper" disabled={busy !== null} onClick={() => onDevGame(3)}>
+                3인 개발자 모드
+              </Button>
+              <Button small color="paper" disabled={busy !== null} onClick={() => onDevGame(4)}>
+                4인 개발자 모드
+              </Button>
+            </>
+          )}
         </div>
 
         {error && (

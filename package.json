@@ -8,7 +8,8 @@
     "dev": "pnpm --filter @riichi/client dev",
     "dev:server": "pnpm --filter @riichi/server dev",
     "build": "pnpm --filter @riichi/client build",
-    "deploy:dev": "pnpm build && pnpm --filter @riichi/server exec wrangler d1 migrations apply DB --remote --env dev && pnpm --filter @riichi/server exec wrangler deploy --env dev",
+    "build:dev": "pnpm --filter @riichi/client build:dev",
+    "deploy:dev": "pnpm build:dev && pnpm --filter @riichi/server exec wrangler d1 migrations apply DB --remote --env dev && pnpm --filter @riichi/server exec wrangler deploy --env dev",
     "deploy:prod": "pnpm build && pnpm --filter @riichi/server exec wrangler d1 migrations apply DB --remote --env production && pnpm --filter @riichi/server exec wrangler deploy --env production"
   },
   "devDependencies": {

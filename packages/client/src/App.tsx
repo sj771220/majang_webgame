@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, type User } from './api.js';
+import { DEV_TOOLS } from './devTools.js';
 import { DevGameScreen } from './screens/DevGameScreen.js';
 import { HomeScreen } from './screens/HomeScreen.js';
 import { LobbyScreen } from './screens/LobbyScreen.js';
@@ -11,7 +12,7 @@ import { TileGallery } from './TileGallery.js';
  * 화면 전환 (주소 기준, 라이브러리 없이 history API)
  * - /            : 로그인 → 처음 화면(프로필·방 만들기)
  * - /r/{token}   : 초대 링크. 로그인 → 대기실
- * - /dev/3, /dev/4 : 개발자 모드(로그인 후 처음 화면의 버튼으로만 진입, 나머지 참가자는 쯔모기리 봇)
+ * - /dev/3, /dev/4 : 개발자 모드(나머지 참가자는 쯔모기리 봇). 로컬 개발·dev 배포에서만, 실서비스 빌드에서는 없음
  * - /gallery     : 패 이미지 확인 화면(개발용)
  * 입장할 때마다 ID/PW 로그인이 규칙이므로(CLAUDE.md), 새로 열면 항상 로그인 화면부터 시작한다.
  */
@@ -22,7 +23,8 @@ function parse(path: string): Route {
   const m = path.match(/^\/r\/([0-9a-f-]{36})\/?$/i);
   if (m) return { name: 'invite', token: m[1]!.toLowerCase() };
   if (path === '/gallery') return { name: 'gallery' };
-  if (path === '/dev/3' || path === '/dev/4') return { name: 'dev', mode: path === '/dev/3' ? 3 : 4 };
+  // 실서비스 빌드에서는 주소로 직접 들어와도 처음 화면으로
+  if (DEV_TOOLS && (path === '/dev/3' || path === '/dev/4')) return { name: 'dev', mode: path === '/dev/3' ? 3 : 4 };
   return { name: 'home' };
 }
 

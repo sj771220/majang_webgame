@@ -43,9 +43,11 @@
 저장소 루트에서:
 
 ```bash
-pnpm deploy:dev     # 빌드 → dev D1 마이그레이션 → dev 배포
-pnpm deploy:prod    # 실서비스
+pnpm deploy:dev     # 빌드(build:dev) → dev D1 마이그레이션 → dev 배포
+pnpm deploy:prod    # 빌드(build) → 실서비스
 ```
+
+- 화면 빌드는 두 가지다. `pnpm build:dev`(Vite 모드 `devtools`, `packages/client/.env.devtools`)는 **개발자 모드 버튼 포함**, `pnpm build`는 **숨김**(실서비스용, 기본값). GitHub Actions도 대상이 dev면 `build:dev`, production이면 `build`.
 
 배포 후 dev에서 스모크 테스트(테스트 계정이 생기므로 **dev에서만** 실행):
 

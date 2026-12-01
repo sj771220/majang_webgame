@@ -57,7 +57,9 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm build
+      # dev 배포는 개발자 모드 버튼 포함 빌드, production은 숨김 빌드
+      - name: 화면 빌드
+        run: if [ "$TARGET" = "dev" ]; then pnpm build:dev; else pnpm build; fi
       - name: D1 마이그레이션 (원격)
         working-directory: packages/server
         run: pnpm exec wrangler d1 migrations apply DB --remote --env "$TARGET"
